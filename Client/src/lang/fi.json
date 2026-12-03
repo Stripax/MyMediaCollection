@@ -207,7 +207,7 @@
   "header": "Tervetuloa demoversioon sovelluksesta \"Minun Kokoelmani\".",
   "description": "Tämän sovelluksen demoversiossa nimikkeiden hakua verkkopalveluista ei ole toteutettu. Esimerkkikokoelmaan lisättyjen nimikkeiden haussa on käytetty sekä manuaalista että verkkohaun kautta haettujen tietojen lisäämistä. Nimikkeiden suodatusta, muokkaamista, manuaalisesti lisäämistä ja poistamista voidaan testata vapaasti. Muutokset ovat vain selainkohtaisia eikä tietoja tallenneta tietokantaan.\n\nHuomaathan testata myös mustaa tilaa! ;)\n\nSovelluksen luonnissa on käytetty Codex tekoälyä.",
   "demo": {
-    "notice": "Tämä on demoversio joten ominaisuuksia puuttuu ja virhetilanteet ovat mahdollisia",
+    "notice": "Tämä on demoversio joten ominaisuuksia puuttuu ja virhetilanteet ovat mahdollisia. Sovellusta ei ole optimoitu mobiililaitteille.",
     "searchUnavailable": "Nimikkeen tietojen haku verkkopalveluista ei ole toteutettu demossa",
     "browserStorage": "Muutokset säilyvät tässä selaimessa myös sivun päivityksen jälkeen. Ne eivät näy muille kävijöille. Voit palauttaa esimerkkikokoelman alla olevalla painikkeella. Jos selaintallennus ei ole käytettävissä, muutokset eivät välttämättä säily tai tallentaminen voi epäonnistua.",
     "reset": "Palauta esimerkkikokoelma",

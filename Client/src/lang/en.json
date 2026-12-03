@@ -207,7 +207,7 @@
   "header": "Welcome to the demo version of \"My Collection\".",
   "description": "Searching for titles from online services is not implemented in this demo. The sample collection includes titles added both manually and using online search. Feel free to try filtering, editing, manually adding and deleting titles. Changes apply only to your browser and are not saved to a database.\n\nRemember to try black mode too! ;)\n\nCodex AI was used to help create this application.",
   "demo": {
-    "notice": "This is a demo version, so some features are missing and errors are possible",
+    "notice": "This is a demo version, so some features are missing and errors are possible. Application is not optimized for mobile devices.",
     "searchUnavailable": "Searching for title information from online services is not implemented in the demo",
     "browserStorage": "Changes remain in this browser after refreshing the page. Other visitors will not see them. Restore the sample collection using the button below. If browser storage is unavailable, changes may not persist or saving may fail.",
     "reset": "Restore sample collection",
