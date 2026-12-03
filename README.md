@@ -1,5 +1,78 @@
 # MyMediaCollection
 
+## Public GitHub Pages demo (`public` branch)
+
+This branch contains a standalone browser demo. Keep these changes on `public`;
+continue developing the local .NET/SQLite application on `main`. The backend
+instructions below describe the local application and the source of the sample
+data. The public demo does not need or contact that backend.
+
+Start the demo locally:
+
+```powershell
+cd Client
+npm ci
+npm run dev
+```
+
+Open the `/MyMediaCollection/` URL printed by Vite. Production verification:
+
+```powershell
+npm run test:unit -- --run
+npm run build
+npm run preview
+```
+
+The demo bundles a snapshot of 25 collection items and 6 version history entries.
+Collection notes, user identifiers and personal ownership timestamps are omitted
+from the exported sample. Source descriptions, translated titles, box contents,
+formats, platforms, covers and TV season information remain available. Cover
+images and service logos load from their external providers; the demo is not
+fully offline. Online search/import buttons show a translated error snackbar.
+
+Every visitor starts with the same sample. Changes to items, owned versions and
+version history are stored only under `mmc-public-demo-v1` in that browser's
+localStorage. They survive refreshes and later visits in the same browser profile
+and origin. They never update the bundled JSON, another visitor's browser or the
+local SQLite database. People sharing the same browser profile also share its
+demo changes. The home page's **Restore sample collection** action confirms the
+reset and restores both the sample and version history, preserving theme and
+language preferences. Clearing site data also resets the demo. Browser settings
+or storage quotas can prevent persistence; failed writes are reported as errors.
+
+### Publish
+
+1. Commit and push these changes to **`public`**, keeping `main` separate.
+2. In GitHub, select **Settings → Pages → Build and deployment → Source → GitHub Actions**.
+3. If the `github-pages` environment restricts deployment branches, allow `public`.
+4. Open **Actions → Publish public demo to GitHub Pages**. A push to `public`
+   starts the workflow; it can also be run manually with `public` selected.
+
+The workflow tests and builds `Client` and publishes **only `Client/dist`**.
+It refuses to deploy from other branches, including manually triggered runs.
+No database, backend files, local environment files or API credentials are
+included in the artifact. The configured base path is `/MyMediaCollection/`;
+hash routing allows collection links to be refreshed without a Pages 404.
+The expected public address is <https://stripax.github.io/MyMediaCollection/>.
+See the [Vite GitHub Pages instructions](https://vite.dev/guide/static-deploy#github-pages).
+
+### Refresh the sample explicitly
+
+Start the local API against the intended database, then run in `Client`:
+
+```powershell
+npm run export:demo
+```
+
+This performs only GET requests to the local API. It writes the sanitized sample
+to `src/demo/collection.json` and `src/demo/version-history.json`; it does not
+modify the database or export credentials. Review the titles, source metadata
+and version history descriptions before committing because these JSON files
+will be publicly downloadable. No export runs during build or deployment.
+Existing visitors keep their browser changes until they restore the sample or
+clear site data. Bump `demoStorageKey` in `src/demo/api.ts` if a future incompatible
+sample schema requires a fresh start for all visitors.
+
 ## Backend
 
 Run the API from the repository root:
@@ -522,7 +595,7 @@ Endpoints:
 - `GET /api/bgg/details?bggId=13`: primary title, description, publication year,
   cover, player range, play time and suggested age.
 - `POST /api/bgg/import`: `{ "bggId": 13, "item": { "name": "CATAN",
-  "mediaType": 4, "mediaFormat": 4, "info": "Own notes" } }`.
+"mediaType": 4, "mediaFormat": 4, "info": "Own notes" } }`.
 
 The client selects board game (4), card game (5) or other (99) explicitly; BGG's
 board-game category does not reliably distinguish physical card games. Source

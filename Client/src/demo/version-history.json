@@ -1,0 +1,44 @@
+[
+  {
+    "id": 6,
+    "versionNumber": "0.4.2",
+    "description": "Footer added",
+    "createdAt": "2026-12-03T11:29:35.117Z",
+    "userId": null
+  },
+  {
+    "id": 5,
+    "versionNumber": "0.4.1",
+    "description": "Small UI changes to the item add buttons",
+    "createdAt": "2026-12-03T08:31:08.030Z",
+    "userId": null
+  },
+  {
+    "id": 4,
+    "versionNumber": "0.4.0",
+    "description": "Pagination added",
+    "createdAt": "2026-12-03T08:30:05.473Z",
+    "userId": null
+  },
+  {
+    "id": 3,
+    "versionNumber": "0.3.0",
+    "description": "Added a lot of animations to the UI",
+    "createdAt": "2026-11-27T13:44:54.188Z",
+    "userId": null
+  },
+  {
+    "id": 2,
+    "versionNumber": "0.2.0",
+    "description": "Added external API calls for fetching data about collection items",
+    "createdAt": "2026-11-27T13:44:23.208Z",
+    "userId": null
+  },
+  {
+    "id": 1,
+    "versionNumber": "v0.1",
+    "description": "First working version and testing",
+    "createdAt": "2026-11-27T13:42:17.231Z",
+    "userId": null
+  }
+]

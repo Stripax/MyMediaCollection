@@ -5,7 +5,7 @@ import ToolbarTooltip from './ToolbarTooltip.vue'
 import type { CollectionCategory } from '../models/collection'
 
 const { t } = useI18n({ useScope: 'global' })
-const expanded = ref(false)
+const expanded = ref(true)
 const panel = ref<HTMLElement | null>(null)
 const toggle = ref<HTMLButtonElement | null>(null)
 function close(restoreFocus = true) {

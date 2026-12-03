@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { apiRequest } from '../demo/transport'
 import ToolbarTooltip from './ToolbarTooltip.vue'
 import ToolbarIcon from './ToolbarIcon.vue'
 import '../style/collection-actions.css'
@@ -49,10 +50,13 @@ async function remove() {
     id: props.item.id,
   }
   try {
-    const response = await fetch(`/api/collection/${props.item.id}/versions/${props.version.id}`, {
-      method: 'DELETE',
-      headers: { 'If-Match': `"${props.version.deletionToken}"` },
-    })
+    const response = await apiRequest(
+      `/api/collection/${props.item.id}/versions/${props.version.id}`,
+      {
+        method: 'DELETE',
+        headers: { 'If-Match': `"${props.version.deletionToken}"` },
+      },
+    )
     if (!response.ok) {
       const problem = await response.json().catch(() => ({}))
       error.value =

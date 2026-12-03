@@ -152,6 +152,8 @@ watch(
       </RouterLink>
       <span class="toolbar-divider" aria-hidden="true" />
       <VersionHistoryDialog />
+      <span class="toolbar-divider" aria-hidden="true" />
+      <span class="demo-notice">{{ t('demo.notice') }}</span>
     </div>
 
     <div class="settings" role="group" :aria-label="t('settings')">

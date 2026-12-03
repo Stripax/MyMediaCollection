@@ -31,7 +31,7 @@ describe('SideBar', () => {
     expect(sidebar.find('[role="tooltip"]').exists()).toBe(false)
     expect(toggle.attributes('title')).toBeUndefined()
     await tooltip.trigger('mouseenter')
-    expect(sidebar.get('[role="tooltip"]').text()).toBe(fi.sidebar.show)
+    expect(sidebar.get('[role="tooltip"]').text()).toBe(fi.sidebar.hide)
     expect(toggle.attributes('aria-describedby')).toBe(
       sidebar.get('[role="tooltip"]').attributes('id'),
     )
@@ -40,20 +40,18 @@ describe('SideBar', () => {
     expect(sidebar.find('[role="tooltip"]').exists()).toBe(false)
     await toggle.trigger('click')
     await tooltip.trigger('mouseenter')
-    expect(sidebar.get('[role="tooltip"]').text()).toBe(fi.sidebar.hide)
+    expect(sidebar.get('[role="tooltip"]').text()).toBe(fi.sidebar.show)
     await tooltip.trigger('mouseleave')
     expect(sidebar.find('[role="tooltip"]').exists()).toBe(false)
   })
-  it('hides the categories and keeps a button available to reopen them', async () => {
+  it('shows categories by default and lets visitors hide and reopen them', async () => {
     const sidebar = mountSideBar()
     const toggle = sidebar.get('.side-bar-toggle')
-    expect(sidebar.get('nav').isVisible()).toBe(false)
-    expect(toggle.attributes('aria-expanded')).toBe('false')
-    expect(sidebar.get('nav').attributes('inert')).toBeDefined()
+    expect(sidebar.get('nav').isVisible()).toBe(true)
+    expect(toggle.attributes('aria-expanded')).toBe('true')
+    expect(sidebar.get('nav').attributes('aria-hidden')).toBe('false')
     expect(sidebar.findAll('.side-bar-category')).toHaveLength(5)
 
-    await toggle.trigger('click')
-    expect(sidebar.get('nav').isVisible()).toBe(true)
     await toggle.trigger('click')
     expect(sidebar.get('nav').isVisible()).toBe(false)
     expect(toggle.attributes('aria-expanded')).toBe('false')
@@ -70,7 +68,6 @@ describe('SideBar', () => {
     const categories = sidebar.findAll('.side-bar-category')
     expect(categories[0]!.attributes('aria-pressed')).toBe('true')
     expect(categories[1]!.text()).toBe(en.sidebar.movies)
-    await sidebar.get('.side-bar-toggle').trigger('click')
     await categories[1]!.trigger('click')
     expect(sidebar.emitted('update:modelValue')?.[0]).toEqual(['movies'])
     expect(categories[1]!.attributes('aria-pressed')).toBe('true')
@@ -87,7 +84,6 @@ describe('SideBar', () => {
     const toggle = sidebar.get('.side-bar-toggle')
     const outside = document.createElement('button')
     document.body.append(outside)
-    await toggle.trigger('click')
     await sidebar.get('.side-bar-title').trigger('click')
     expect(toggle.attributes('aria-expanded')).toBe('true')
     outside.focus()
@@ -106,7 +102,6 @@ describe('SideBar', () => {
   it('closes with Escape and returns focus to the opening arrow', async () => {
     const sidebar = mountSideBar()
     const toggle = sidebar.get('.side-bar-toggle')
-    await toggle.trigger('click')
     await sidebar.get('.side-bar-category').trigger('keydown', { key: 'Escape' })
     expect(toggle.attributes('aria-expanded')).toBe('false')
     expect(document.activeElement).toBe(toggle.element)

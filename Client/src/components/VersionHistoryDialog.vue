@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { apiRequest } from '../demo/transport'
 import { Dialog } from '@ark-ui/vue/dialog'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -53,7 +54,7 @@ async function load() {
   loading.value = true
   loadError.value = false
   try {
-    const response = await fetch('/api/version-history', { signal: request.signal })
+    const response = await apiRequest('/api/version-history', { signal: request.signal })
     if (!response.ok) throw new Error('Could not load version history')
     const result: VersionEntry[] = await response.json()
     if (
@@ -128,7 +129,7 @@ async function save() {
   error.value = ''
   const id = editingId.value
   try {
-    const response = await fetch(
+    const response = await apiRequest(
       id === null ? '/api/version-history' : `/api/version-history/${id}`,
       {
         method: id === null ? 'POST' : 'PUT',

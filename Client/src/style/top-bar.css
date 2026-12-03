@@ -9,6 +9,13 @@
   border-bottom: 1px solid var(--border);
 }
 
+.demo-notice {
+  max-width: 34rem;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
 .brand {
   display: inline-flex;
   align-items: center;

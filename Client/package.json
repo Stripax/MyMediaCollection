@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "export:demo": "node scripts/export-demo.mjs",
     "dev": "vite",
     "build": "run-p type-check \"build-only {@}\" --",
     "preview": "vite preview",

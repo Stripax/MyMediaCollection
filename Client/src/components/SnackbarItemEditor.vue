@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { apiRequest } from '../demo/transport'
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import CollectionItemDialog from './CollectionItemDialog.vue'
 import type { CollectionItem } from '../models/collection'
@@ -23,7 +24,7 @@ watch(
     const current = new AbortController()
     controller = current
     try {
-      const response = await fetch('/api/collection', { signal: current.signal })
+      const response = await apiRequest('/api/collection', { signal: current.signal })
       if (!response.ok) throw new Error('Collection request failed')
       const result: CollectionItem[] = await response.json()
       if (current.signal.aborted) return

@@ -204,8 +204,17 @@
   "selectLanguage": "Valitse kieli",
   "darkMode": "Tumma tila",
   "title": "Kokoelmani",
-  "header": "Tervetuloa sovellukseen \"Minun Kokoelmani\".",
-  "description": "Tämä on sovellus, jonka avulla voit hallita ja listata kokoelmasi helposti.\nSovelluksen tarkoitus on toimia apurina kokoelman hallinnassa ja tarjota käyttäjälle selkeä näkymä kokoelmaan liittyvistä tiedoista.\nSovellus on harjoitusprojekti, joka on toteutettu Vue 3 -kehitysympäristössä ja hyödyntää Composition API:ta.\nKäyttäjä voi lisätä, muokata ja poistaa nimikkeitä kokoelmastaan sekä selata niitä eri näkymissä.\nSovellus tukee useita kieliä ja tarjoaa mahdollisuuden vaihtaa kieltä käyttöliittymässä.\nLisäksi sovellus sisältää tumman tilan, joka voidaan aktivoida käyttäjän mieltymyksen mukaan.\n\nSovelluksen luonnissa on käytetty ChatGPT tekoälyä.",
+  "header": "Tervetuloa demoversioon sovelluksesta \"Minun Kokoelmani\".",
+  "description": "Tämän sovelluksen demoversiossa nimikkeiden hakua verkkopalveluista ei ole toteutettu. Esimerkkikokoelmaan lisättyjen nimikkeiden haussa on käytetty sekä manuaalista että verkkohaun kautta haettujen tietojen lisäämistä. Nimikkeiden suodatusta, muokkaamista, manuaalisesti lisäämistä ja poistamista voidaan testata vapaasti. Muutokset ovat vain selainkohtaisia eikä tietoja tallenneta tietokantaan.\n\nHuomaathan testata myös mustaa tilaa! ;)\n\nSovelluksen luonnissa on käytetty Codex tekoälyä.",
+  "demo": {
+    "notice": "Tämä on demoversio joten ominaisuuksia puuttuu ja virhetilanteet ovat mahdollisia",
+    "searchUnavailable": "Nimikkeen tietojen haku verkkopalveluista ei ole toteutettu demossa",
+    "browserStorage": "Muutokset säilyvät tässä selaimessa myös sivun päivityksen jälkeen. Ne eivät näy muille kävijöille. Voit palauttaa esimerkkikokoelman alla olevalla painikkeella. Jos selaintallennus ei ole käytettävissä, muutokset eivät välttämättä säily tai tallentaminen voi epäonnistua.",
+    "reset": "Palauta esimerkkikokoelma",
+    "resetConfirmation": "Palautetaanko alkuperäinen esimerkkikokoelma ja versiohistoria? Tässä selaimessa tehdyt demomuutokset poistetaan.",
+    "resetDone": "Esimerkkikokoelma ja versiohistoria palautettiin.",
+    "resetError": "Palautus epäonnistui. Tarkista selaimen tallennustilan asetukset."
+  },
   "tmdb": {
     "attribution": "Elokuva- ja TV-sarjatiedot sekä kansikuvat: The Movie Database (TMDB)",
     "add": "Lisää elokuva- tai TV-sarja TMDB-haulla",

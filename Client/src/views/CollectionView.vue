@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { apiRequest } from '../demo/transport'
 import { useI18n } from 'vue-i18n'
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useSnackbar } from '../composables/useSnackbar'
@@ -27,7 +28,7 @@ async function loadCollection() {
   loadError.value = false
   dismissMessage('collection.loadError')
   try {
-    const response = await fetch('/api/collection', { signal: request.signal })
+    const response = await apiRequest('/api/collection', { signal: request.signal })
     if (!response.ok) throw new Error('Collection request failed')
     const result: CollectionItem[] = await response.json()
     if (!request.signal.aborted) items.value = result

@@ -204,8 +204,17 @@
   "selectLanguage": "Select language",
   "darkMode": "Dark mode",
   "title": "My Collection",
-  "header": "Welcome to the application \"My Collection\".",
-  "description": "This application makes it easy to manage and list your collection.\nIt is designed to help you manage your collection and provide a clear overview of information about it.\nThe application is a practice project built with Vue 3 using the Composition API.\nYou can add, edit, and delete items in your collection and browse them in different views.\nThe application supports multiple languages and lets you change the language in the interface.\nIt also includes a dark mode that you can enable according to your preference.\n\nChatGPT AI was used to help create this application.",
+  "header": "Welcome to the demo version of \"My Collection\".",
+  "description": "Searching for titles from online services is not implemented in this demo. The sample collection includes titles added both manually and using online search. Feel free to try filtering, editing, manually adding and deleting titles. Changes apply only to your browser and are not saved to a database.\n\nRemember to try black mode too! ;)\n\nCodex AI was used to help create this application.",
+  "demo": {
+    "notice": "This is a demo version, so some features are missing and errors are possible",
+    "searchUnavailable": "Searching for title information from online services is not implemented in the demo",
+    "browserStorage": "Changes remain in this browser after refreshing the page. Other visitors will not see them. Restore the sample collection using the button below. If browser storage is unavailable, changes may not persist or saving may fail.",
+    "reset": "Restore sample collection",
+    "resetConfirmation": "Restore the original sample collection and version history? Demo changes made in this browser will be removed.",
+    "resetDone": "Sample collection and version history restored.",
+    "resetError": "Could not restore the demo. Check your browser storage settings."
+  },
   "tmdb": {
     "attribution": "Movie and TV data and cover images: The Movie Database (TMDB)",
     "add": "Add movie or TV series via TMDB",

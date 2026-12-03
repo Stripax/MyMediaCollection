@@ -199,12 +199,13 @@ describe('Home and collection navigation', () => {
     ).toBe(true)
   })
 
-  it('lands on a home page containing only the introduction without fetching the collection', async () => {
+  it('lands on the demo introduction with a reset action without fetching the collection', async () => {
     const { app, router } = await mountAt()
     expect(router.currentRoute.value.name).toBe('home')
     expect(app.get('main h1').text()).toBe(fi.header)
     expect(app.get('main .description').text()).toBe(fi.description)
-    expect(app.get('main').element.children).toHaveLength(2)
+    expect(app.get('main').text()).toContain(fi.demo.browserStorage)
+    expect(app.get('main button').text()).toBe(fi.demo.reset)
     expect(app.findAll('footer.app-footer')).toHaveLength(1)
     expect(app.get('footer.app-footer').text()).toContain('Juha Karjalainen')
     expect(app.findAll('footer .service-attribution')).toHaveLength(3)
@@ -216,8 +217,7 @@ describe('Home and collection navigation', () => {
 
   it('opens All from home and returns to the introduction using the brand link', async () => {
     const { app, router } = await mountAt()
-    expect(app.get('.side-bar-toggle').attributes('aria-expanded')).toBe('false')
-    await app.get('.side-bar-toggle').trigger('click')
+    expect(app.get('.side-bar-toggle').attributes('aria-expanded')).toBe('true')
     await app.findAll('.side-bar-category')[0]!.trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.fullPath).toBe('/collection/all')

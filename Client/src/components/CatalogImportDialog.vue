@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import { apiRequest } from '../demo/transport'
 import SelectControl from './SelectControl.vue'
+import { demoEnabled } from '../demo/transport'
 import ToolbarTooltip from './ToolbarTooltip.vue'
 import { serviceLogos } from '../models/serviceLogos'
 import { Dialog } from '@ark-ui/vue/dialog'
@@ -279,7 +281,7 @@ async function search(targetPage = 1) {
         : {}),
       page: String(targetPage),
     })
-    const response = await fetch(`/api/${props.source}/search?${parameters}`, {
+    const response = await apiRequest(`/api/${props.source}/search?${parameters}`, {
       signal: controller.signal,
     })
     if (version !== searchVersion) return
@@ -358,7 +360,7 @@ async function loadDetails(result: CatalogResult, asMember = false) {
             language: language.value,
           },
     )
-    const response = await fetch(`/api/${props.source}/details?${parameters}`, {
+    const response = await apiRequest(`/api/${props.source}/details?${parameters}`, {
       signal: controller.signal,
     })
     if (version !== searchVersion || !selected.value) return
@@ -374,7 +376,7 @@ async function loadDetails(result: CatalogResult, asMember = false) {
           mediaType: String(mediaType.value),
           language: 'en-US',
         })
-        const englishResponse = await fetch(`/api/tmdb/details?${englishParameters}`, {
+        const englishResponse = await apiRequest(`/api/tmdb/details?${englishParameters}`, {
           signal: controller.signal,
         })
         if (englishResponse.ok) {
@@ -454,7 +456,7 @@ async function save() {
   dismissMessage(error.value)
   error.value = ''
   try {
-    const response = await fetch(`/api/${props.source}/import`, {
+    const response = await apiRequest(`/api/${props.source}/import`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -523,7 +525,35 @@ function finishClose() {
 </script>
 
 <template>
+  <ToolbarTooltip
+    v-if="demoEnabled"
+    v-slot="{ describedby }"
+    :text="ct('addTooltip')"
+    class="collection-action-tooltip collection-add-tooltip catalog-add-tooltip"
+  >
+    <button
+      type="button"
+      class="positive-button catalog-add-button"
+      :class="`${source}-add-button`"
+      :disabled="disabled"
+      :aria-describedby="describedby"
+      @click="show('demo.searchUnavailable', 'error')"
+    >
+      <img
+        v-if="!logoFailed"
+        :src="serviceLogos[source]"
+        class="catalog-button-logo"
+        alt=""
+        aria-hidden="true"
+        width="76"
+        height="28"
+        @error="logoFailed = true"
+      />
+      <span>{{ memberPicker ? t('mediaCollection.addEntry') : ct('add') }}</span>
+    </button>
+  </ToolbarTooltip>
   <Dialog.Root
+    v-else
     v-model:open="open"
     :persistent-elements="snackbarElements()"
     :close-on-escape="!saving"

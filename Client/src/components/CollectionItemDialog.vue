@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { apiRequest } from '../demo/transport'
 import SelectControl from './SelectControl.vue'
 import DeleteCollectionVersionDialog from './DeleteCollectionVersionDialog.vue'
 import { Dialog } from '@ark-ui/vue/dialog'
@@ -328,7 +329,7 @@ async function save() {
   const requestedName = form.Name.trim()
   const requestedMediaType = form.MediaType
   try {
-    const response = await fetch(
+    const response = await apiRequest(
       props.item ? `/api/collection/${props.item.id}` : '/api/collection',
       {
         method: props.item ? 'PUT' : 'POST',

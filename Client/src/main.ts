@@ -4,6 +4,10 @@ import { createPinia } from 'pinia'
 import App from './App.vue'
 import router from './router'
 import i18n from './lang'
+import { enableDemo } from './demo/transport'
+import { demoApi } from './demo/api'
+
+enableDemo(demoApi.request)
 
 const app = createApp(App)
 

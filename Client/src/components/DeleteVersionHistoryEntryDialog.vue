@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { apiRequest } from '../demo/transport'
 import { Dialog } from '@ark-ui/vue/dialog'
 import { nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -37,7 +38,7 @@ async function remove() {
   error.value = ''
   const target = { id: props.entry.id, version: props.entry.versionNumber }
   try {
-    const response = await fetch(`/api/version-history/${target.id}`, { method: 'DELETE' })
+    const response = await apiRequest(`/api/version-history/${target.id}`, { method: 'DELETE' })
     if (!response.ok) {
       error.value =
         response.status === 404 ? 'versionHistory.notFound' : 'versionHistory.deleteError'

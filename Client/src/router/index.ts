@@ -1,4 +1,4 @@
-import { createRouter, createWebHistory, type RouterHistory } from 'vue-router'
+import { createRouter, createWebHashHistory, type RouterHistory } from 'vue-router'
 import HomeView from '../views/HomeView.vue'
 import CollectionView from '../views/CollectionView.vue'
 import type { CollectionCategory } from '../models/collection'
@@ -20,4 +20,4 @@ export function createAppRouter(history: RouterHistory) {
   })
 }
 
-export default createAppRouter(createWebHistory(import.meta.env.BASE_URL))
+export default createAppRouter(createWebHashHistory(import.meta.env.BASE_URL))

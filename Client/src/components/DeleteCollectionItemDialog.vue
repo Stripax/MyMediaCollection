@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { apiRequest } from '../demo/transport'
 import { Dialog } from '@ark-ui/vue/dialog'
 import { computed, nextTick, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -42,7 +43,7 @@ async function remove() {
   dismissMessage(error.value)
   error.value = ''
   try {
-    const response = await fetch(`/api/collection/${props.item.id}`, { method: 'DELETE' })
+    const response = await apiRequest(`/api/collection/${props.item.id}`, { method: 'DELETE' })
     if (!response.ok) {
       error.value = response.status === 404 ? 'itemForm.notFound' : 'collection.deleteError'
       show(error.value, 'error')
