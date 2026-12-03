@@ -5,6 +5,7 @@ import CollectionTable from '../CollectionTable.vue'
 import type { CollectionItem } from '../../models/collection'
 import en from '../../lang/en.json'
 import fi from '../../lang/fi.json'
+import { waitForTransition } from './helpers/transitions'
 
 let wrapper: VueWrapper | undefined
 let styles: HTMLStyleElement
@@ -18,6 +19,11 @@ const original: CollectionItem = {
 const added: CollectionItem = { ...original, id: 2, name: 'Lisätty' }
 
 beforeEach(() => {
+  // Drive Vue's animation frames and transition timeouts with one virtual clock.
+  // Real frame scheduling can exceed the deadline on a busy CI runner.
+  vi.useFakeTimers({
+    toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame'],
+  })
   styles = document.createElement('style')
   styles.textContent = `
     .collection-row-enter-active { transition-property: opacity; transition-duration: 0.32s; }
@@ -56,7 +62,9 @@ describe('Vue table row transitions', () => {
       name: `Item ${index + 1}`,
     }))
     await table.setProps({ items })
-    await vi.waitFor(() => expect(table.find('.collection-row-enter-active').exists()).toBe(false))
+    await waitForTransition(() =>
+      expect(table.find('.collection-row-enter-active').exists()).toBe(false),
+    )
     const body = table.get('tbody').element
     const previous = table.findAll('tbody tr[data-item-id]').map((row) => row.element)
     expect(previous).toHaveLength(10)
@@ -68,14 +76,16 @@ describe('Vue table row transitions', () => {
       expect(row.getAttribute('aria-hidden')).toBe('true')
       expect((row as HTMLElement).inert).toBe(true)
     }
-    await vi.waitFor(() => expect(table.find('tr[data-item-id="11"]').exists()).toBe(true))
+    await waitForTransition(() => expect(table.find('tr[data-item-id="11"]').exists()).toBe(true))
     expect(table.get('tr[data-item-id="11"]').classes()).toContain('collection-row-enter-active')
     expect(previous.every((row) => !row.isConnected)).toBe(true)
     expect(table.get('tbody').element).toBe(body)
-    await vi.waitFor(() => expect(table.find('.collection-row-enter-active').exists()).toBe(false))
+    await waitForTransition(() =>
+      expect(table.find('.collection-row-enter-active').exists()).toBe(false),
+    )
     await table.get('[data-page="3"]').trigger('click')
     await table.get('[data-page="1"]').trigger('click')
-    await vi.waitFor(() => {
+    await waitForTransition(() => {
       expect(table.get('.collection-section').attributes('aria-busy')).toBe('false')
       expect(
         table.find('.collection-row-leave-active, .collection-row-enter-active').exists(),
@@ -88,7 +98,6 @@ describe('Vue table row transitions', () => {
   })
 
   it('highlights only an updated existing row and restarts the highlight on another edit', async () => {
-    vi.useFakeTimers()
     const table = mountTable()
     const row = table.get('tbody tr').element
     expect(row.classList.contains('collection-row-updated')).toBe(false)
@@ -127,7 +136,9 @@ describe('Vue table row transitions', () => {
     const moveEnd = new Event('transitionend', { bubbles: true })
     Object.defineProperty(moveEnd, 'propertyName', { value: 'transform' })
     existing.dispatchEvent(moveEnd)
-    await vi.waitFor(() => expect(table.find('.collection-row-enter-active').exists()).toBe(false))
+    await waitForTransition(() =>
+      expect(table.find('.collection-row-enter-active').exists()).toBe(false),
+    )
     expect(table.findAll('tbody .collection-name-button').map((button) => button.text())).toEqual([
       added.name,
       original.name,
@@ -140,7 +151,7 @@ describe('Vue table row transitions', () => {
       vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: reducedMotion }))
       const table = mountTable()
       await table.setProps({ items: [original, added] })
-      await vi.waitFor(() =>
+      await waitForTransition(() =>
         expect(table.find('.collection-row-enter-active').exists()).toBe(false),
       )
       const departing = table.findAll('tbody tr')[0]!.element as HTMLTableRowElement
@@ -156,7 +167,7 @@ describe('Vue table row transitions', () => {
       expect(departing.classList.contains('collection-row-leave-active')).toBe(true)
       expect(departing.style.position).toBe('')
       expect(animate).not.toHaveBeenCalled()
-      await vi.waitFor(() => expect(departing.isConnected).toBe(false))
+      await waitForTransition(() => expect(departing.isConnected).toBe(false))
       if (reducedMotion) expect(animate).not.toHaveBeenCalled()
       else {
         expect(animate).toHaveBeenCalledWith(
@@ -180,7 +191,9 @@ describe('Vue table row transitions', () => {
       platform: 9,
     }
     await table.setProps({ items: [original, game] })
-    await vi.waitFor(() => expect(table.find('.collection-row-enter-active').exists()).toBe(false))
+    await waitForTransition(() =>
+      expect(table.find('.collection-row-enter-active').exists()).toBe(false),
+    )
     const previousBody = table.get('tbody').element
     const previousRows = table.findAll('tbody tr').map((row) => row.element)
     await table.setProps({ category: 'videoGames' })
@@ -192,7 +205,7 @@ describe('Vue table row transitions', () => {
       expect(row.getAttribute('aria-hidden')).toBe('true')
       expect((row as HTMLTableRowElement).inert).toBe(true)
     }
-    await vi.waitFor(() =>
+    await waitForTransition(() =>
       expect(table.get('table').attributes('data-category')).toBe('videoGames'),
     )
     expect(previousBody.isConnected).toBe(true)
@@ -202,7 +215,9 @@ describe('Vue table row transitions', () => {
     expect(table.find('th.collection-copy-type').exists()).toBe(true)
     expect(previousRows.every((row) => !row.isConnected)).toBe(true)
     await table.setProps({ category: 'movies' })
-    await vi.waitFor(() => expect(table.get('table').attributes('data-category')).toBe('movies'))
+    await waitForTransition(() =>
+      expect(table.get('table').attributes('data-category')).toBe('movies'),
+    )
     expect(table.get('tbody .collection-name-button').text()).toBe(original.name)
     expect(table.findAll('thead th')).toHaveLength(2)
   })
@@ -219,22 +234,28 @@ describe('Vue table row transitions', () => {
     }
     const series: CollectionItem = { ...original, id: 4, name: 'Sarja', mediaType: 2 }
     await table.setProps({ items: [original, game, series] })
-    await vi.waitFor(() => expect(table.find('.collection-row-enter-active').exists()).toBe(false))
+    await waitForTransition(() =>
+      expect(table.find('.collection-row-enter-active').exists()).toBe(false),
+    )
     await table.setProps({ category: 'movies' })
     await table.setProps({ category: 'videoGames' })
     await table.setProps({ category: 'tvSeries' })
-    await vi.waitFor(() => expect(table.get('table').attributes('data-category')).toBe('tvSeries'))
+    await waitForTransition(() =>
+      expect(table.get('table').attributes('data-category')).toBe('tvSeries'),
+    )
     expect(table.findAll('tbody tr')).toHaveLength(1)
     expect(table.get('tbody .collection-name-button').text()).toBe('Sarja')
     expect(table.findAll('thead th')).toHaveLength(2)
     expect(table.find('.collection-row-leave-active').exists()).toBe(false)
     await table.setProps({ category: 'boardGames' })
-    await vi.waitFor(() =>
+    await waitForTransition(() =>
       expect(table.get('table').attributes('data-category')).toBe('boardGames'),
     )
     expect(table.get('.collection-empty').text()).toBe(fi.collection.emptyCategory)
     await table.setProps({ category: 'movies' })
-    await vi.waitFor(() => expect(table.get('table').attributes('data-category')).toBe('movies'))
+    await waitForTransition(() =>
+      expect(table.get('table').attributes('data-category')).toBe('movies'),
+    )
     expect(table.get('tbody .collection-name-button').text()).toBe(original.name)
   })
 
@@ -244,14 +265,16 @@ describe('Vue table row transitions', () => {
     await table.setProps({ items: [added, { ...original }] })
     expect(table.findAll('tbody tr')[1]!.element).toBe(originalRow)
     expect(table.findAll('tbody tr')[0]!.classes()).toContain('collection-row-enter-active')
-    await vi.waitFor(() => expect(table.find('.collection-row-enter-active').exists()).toBe(false))
+    await waitForTransition(() =>
+      expect(table.find('.collection-row-enter-active').exists()).toBe(false),
+    )
 
     await table.setProps({ items: [added] })
     expect(originalRow.isConnected).toBe(true)
     expect(originalRow.classList.contains('collection-row-leave-active')).toBe(true)
     expect(originalRow.getAttribute('aria-hidden')).toBe('true')
     expect((originalRow as HTMLTableRowElement).inert).toBe(true)
-    await vi.waitFor(() => expect(originalRow.isConnected).toBe(false))
+    await waitForTransition(() => expect(originalRow.isConnected).toBe(false))
     expect(table.findAll('tbody tr')).toHaveLength(1)
     expect(table.get('tbody .collection-name-button').text()).toBe(added.name)
 
@@ -259,7 +282,7 @@ describe('Vue table row transitions', () => {
     await table.setProps({ items: [] })
     expect(lastRow.classList.contains('collection-row-leave-active')).toBe(true)
     expect(table.get('.collection-empty').text()).toBe(fi.collection.empty)
-    await vi.waitFor(() => expect(lastRow.isConnected).toBe(false))
+    await waitForTransition(() => expect(lastRow.isConnected).toBe(false))
     expect(table.findAll('tbody')).toHaveLength(1)
     expect(table.findAll('tbody tr')).toHaveLength(1)
     expect(table.get('.collection-empty').attributes('colspan')).toBe('3')
@@ -270,7 +293,9 @@ describe('Vue table row transitions', () => {
     await table.setProps({ items: [] })
     expect(table.find('.collection-row-leave-active').exists()).toBe(true)
     await table.setProps({ items: [{ ...original }] })
-    await vi.waitFor(() => expect(table.find('.collection-row-leave-active').exists()).toBe(false))
+    await waitForTransition(() =>
+      expect(table.find('.collection-row-leave-active').exists()).toBe(false),
+    )
     const row = table.get('tbody tr')
     expect(row.text()).toContain(original.name)
     expect(row.attributes('aria-hidden')).toBeUndefined()

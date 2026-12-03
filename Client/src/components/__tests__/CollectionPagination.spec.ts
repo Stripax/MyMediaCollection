@@ -5,6 +5,7 @@ import CollectionTable from '../CollectionTable.vue'
 import type { CollectionItem } from '../../models/collection'
 import fi from '../../lang/fi.json'
 import en from '../../lang/en.json'
+import { waitForTransition } from './helpers/transitions'
 
 const items: CollectionItem[] = Array.from({ length: 31 }, (_, index) => ({
   id: index + 1,
@@ -16,6 +17,10 @@ const items: CollectionItem[] = Array.from({ length: 31 }, (_, index) => ({
 }))
 let wrapper: VueWrapper | undefined
 beforeEach(() => {
+  // Pagination waits for leave and enter transitions; avoid wall-clock timing in CI.
+  vi.useFakeTimers({
+    toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame'],
+  })
   const storage = new Map<string, string>()
   vi.stubGlobal('localStorage', {
     getItem: (key: string) => storage.get(key) ?? null,
@@ -28,7 +33,7 @@ function ids() {
     .map((row) => Number(row.attributes('data-item-id')))
 }
 async function settle() {
-  await vi.waitFor(() => {
+  await waitForTransition(() => {
     expect(wrapper!.get('.collection-section').attributes('aria-busy')).toBe('false')
     expect(
       wrapper!.find('.collection-row-leave-active, .collection-row-enter-active').exists(),
@@ -51,6 +56,7 @@ afterEach(() => {
   wrapper?.unmount()
   document.body.innerHTML = ''
   vi.unstubAllGlobals()
+  vi.useRealTimers()
 })
 
 describe('Collection pagination', () => {
