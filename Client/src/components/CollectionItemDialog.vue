@@ -458,14 +458,23 @@ function reportError(message: string, params: Record<string, string> = {}) {
         <ToolbarIcon name="wrench" />
       </Dialog.Trigger>
     </ToolbarTooltip>
-    <Dialog.Trigger
+    <ToolbarTooltip
       v-else-if="!item && !hideTrigger"
-      ref="trigger"
-      :disabled="pendingSave || transitioning"
-      class="collection-add-button positive-button"
-      @click="prepareForm"
-      >{{ t(`collection.add.${category}`) }}</Dialog.Trigger
+      v-slot="{ describedby }"
+      :text="t('collection.manualAddTooltip')"
+      class="collection-action-tooltip collection-add-tooltip"
     >
+      <Dialog.Trigger
+        ref="trigger"
+        :disabled="pendingSave || transitioning"
+        class="collection-add-button positive-button"
+        :aria-describedby="describedby"
+        @click="prepareForm"
+      >
+        <ToolbarIcon name="plus" />
+        <span>{{ t(`collection.manualAdd.${category}`) }}</span>
+      </Dialog.Trigger>
+    </ToolbarTooltip>
     <Teleport to="body">
       <Transition
         name="item-modal"

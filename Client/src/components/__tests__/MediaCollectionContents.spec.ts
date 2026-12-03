@@ -47,7 +47,9 @@ describe('Collection contents reorder animation', () => {
     ])
     input.focus()
     expect(wrapper.find('.item-form-field > span').exists()).toBe(false)
-    expect(input.getAttribute('aria-label')).toBe('Kohteen 1 nimi')
+    expect(input.getAttribute('aria-label')).toBe(
+      fi.mediaCollection.entryName.replace('{number}', '1'),
+    )
     await wrapper.get('input[name="CollectionContent-0"]').setValue('First renamed')
     expect(wrapper.findAll('.media-collection-entry')[0]!.element).toBe(first)
     expect(document.activeElement).toBe(input)

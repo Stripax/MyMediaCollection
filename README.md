@@ -682,7 +682,12 @@ most recently saved version number. Until the first entry is added, it reads
 area, and existing history below the fields. Entries are listed newest first
 with horizontal separators. Descriptions are rendered as plain text with line
 breaks preserved. Save is enabled only when both fields have non-whitespace
-content; Cancel does not write anything. Successful saves update the top-bar
+content; Cancel does not write anything. Each entry has an edit button that
+prefills these fields, plus a separate delete button with confirmation. Cancel
+editing returns the form to new-entry mode. Successful edits update the header
+when the newest entry is corrected; editing an older entry retains its original
+place. Deleting the newest entry reveals the previous version, and deleting all
+entries restores the Version history link. Successful saves update the top-bar
 number immediately, and history is loaded again on the next visit.
 
 Apply `Backend/MyMediaCollection.API/Data/Migrations/015-add-version-history.sql`
@@ -700,4 +705,48 @@ or timestamps are ignored. Existing collection data is not changed.
   with limits of 64 and 20,000 characters. Reusing a version number returns HTTP
   409 with `code: "version_exists"`. Validation failures return 400 and database
   failures return a generic 503. Version text is not forced into a particular
-  semantic-version format. No history editing or deletion is exposed.
+  semantic-version format.
+- `PUT /api/version-history/{id}`: corrects the version number and description
+  with the same validation and duplicate-number checks. The entry ID, creation
+  date and author remain unchanged, and the original insertion order is retained.
+- `DELETE /api/version-history/{id}`: removes that entry and returns HTTP 204.
+  Missing entries return 404 for both update and delete. The client asks for
+  confirmation before sending a delete request. Failed edits or deletes leave
+  the form or confirmation open with a translated error.
+
+Editing and deletion use the existing table from migration 015; no additional
+schema migration is required.
+
+## Collection table pagination
+
+The table displays 10 items per page by default. The collapsed Filters section
+includes an **Items per page** selector with 10, 20, 30 and All. Pagination below
+the table shows the visible range, total matching count, page numbers, and
+Previous/Next buttons. Large page counts use ellipses while keeping the first,
+last and nearby pages accessible. All hides the page buttons and shows every
+matching item. Page size is a presentation setting; clearing filters or changing
+category retains it. The selected size is saved in browser localStorage as
+`mmc-page-size` and restored on the next visit. Missing, invalid or unavailable
+storage falls back to 10; blocked storage does not prevent pagination.
+
+Search, category filters and sorting apply to the entire loaded collection
+before it is sliced into pages. Changing those criteria or page size returns to
+page 1. Data refreshes keep the selected page unless it no longer exists, such
+as after deleting the only item on the last page. Page changes use the same
+Vue TransitionGroup exit-right and enter-left animations as item deletion and
+addition, waiting for old rows to leave before entering the new page. Rapid page
+changes end on the latest requested page, and reduced-motion preferences use
+the existing row-transition styles. Search-result counts and provider credits
+refer to the whole filtered result. No API or database migration is required.
+
+## License and footer
+
+Copyright (c) 2026 Juha Karjalainen. The application source code is licensed
+under the MIT License; see [LICENSE](LICENSE). Third-party service content,
+images and logos are subject to their own terms.
+
+The shared footer is displayed on the home page and every collection category.
+It contains the author, current year, MIT license link, and TMDB, IGDB and BGG
+logos, source links and attribution text. The existing provider attributions
+below collection tables are retained. The footer follows the selected language
+and theme and remains in document flow below the content.

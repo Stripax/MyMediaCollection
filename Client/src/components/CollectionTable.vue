@@ -2,6 +2,7 @@
 import '../style/collection-actions.css'
 import CollectionInfoDialog from './CollectionInfoDialog.vue'
 import CollectionFilters from './CollectionFilters.vue'
+import CollectionPagination from './CollectionPagination.vue'
 import { useCollectionFilters } from '../composables/useCollectionFilters'
 import { computed, nextTick, onBeforeUnmount, ref, watch, type ComponentPublicInstance } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -28,6 +29,7 @@ import {
   mediaCategories,
   boardGameFormats,
   type CollectionCategory,
+  type CollectionPageSize,
   type CollectionItem,
   type BoardGameReference,
   boardGameKind,
@@ -51,20 +53,41 @@ function clearSearch() {
   searchQuery.value = ''
   searchInput.value?.focus({ preventScroll: true })
 }
+function readPageSize(): CollectionPageSize {
+  try {
+    const saved = localStorage.getItem('mmc-page-size')
+    if (saved === 'all') return 'all'
+    if (saved === '10' || saved === '20' || saved === '30')
+      return Number(saved) as CollectionPageSize
+  } catch {
+    // Keep pagination usable when browser storage is unavailable.
+  }
+  return 10
+}
+const pageSize = ref<CollectionPageSize>(readPageSize())
+const currentPage = ref(1)
 const tableCategory = ref(props.category)
-const categoryChanging = ref(false)
+const rowsChanging = ref(false)
 const leavingRows = new Set<Element>()
 let disposed = false
-function finishCategoryChange() {
-  if (disposed || !categoryChanging.value || leavingRows.size) return
+function finishRowsChange() {
+  if (disposed || !rowsChanging.value || leavingRows.size) return
   tableCategory.value = props.category
-  categoryChanging.value = false
+  rowsChanging.value = false
+}
+function startRowsChange() {
+  rowsChanging.value = true
+  clearHighlights()
+  cancelRowMoves()
+  // A synchronous page watcher can run before Vue queues the table render.
+  // Wait for that render to register its leaving rows before entering a new page.
+  void nextTick(() => nextTick(finishRowsChange))
 }
 watch(
   () => props.category,
   () => {
-    categoryChanging.value = true
-    void nextTick(finishCategoryChange)
+    currentPage.value = 1
+    startRowsChange()
   },
   { flush: 'sync' },
 )
@@ -233,8 +256,7 @@ function toggleCategorySort() {
         ? null
         : 'ascending'
 }
-const visibleItems = computed(() => {
-  if (categoryChanging.value) return []
+const filteredItems = computed(() => {
   const filtered = props.items.filter(
     (item) =>
       matchesFilters(item) &&
@@ -255,6 +277,37 @@ const visibleItems = computed(() => {
           : displayItemName(second, locale.value),
       ),
   )
+})
+
+const pageCount = computed(() =>
+  pageSize.value === 'all'
+    ? 1
+    : Math.max(1, Math.ceil(filteredItems.value.length / pageSize.value)),
+)
+const visibleItems = computed(() => {
+  if (rowsChanging.value) return []
+  if (pageSize.value === 'all') return filteredItems.value
+  const start = (currentPage.value - 1) * pageSize.value
+  return filteredItems.value.slice(start, start + pageSize.value)
+})
+function changePage(page: number) {
+  currentPage.value = Math.max(1, Math.min(page, pageCount.value))
+}
+watch(currentPage, startRowsChange, { flush: 'sync' })
+watch(pageSize, () => {
+  try {
+    localStorage.setItem('mmc-page-size', String(pageSize.value))
+  } catch {
+    // The selection still applies for this visit.
+  }
+  currentPage.value = 1
+  startRowsChange()
+})
+watch([normalizedQuery, () => ({ ...filters }), nameSort, categorySort], () => {
+  currentPage.value = 1
+})
+watch(pageCount, (count) => {
+  if (currentPage.value > count) currentPage.value = count
 })
 
 function categoryLabel(mediaType: number) {
@@ -318,7 +371,7 @@ function prepareRowLeave(element: Element) {
 
 function finishRowLeave(element: Element) {
   leavingRows.delete(element)
-  void nextTick(finishCategoryChange)
+  void nextTick(finishRowsChange)
   const row = element as HTMLTableRowElement
   const positions = leavePositions.get(row)
   const listener = leaveListeners.get(row)
@@ -329,7 +382,7 @@ function finishRowLeave(element: Element) {
   row.removeAttribute('aria-hidden')
   // A cancelled filter transition leaves the row in place.
   if (
-    categoryChanging.value ||
+    rowsChanging.value ||
     row.isConnected ||
     window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
   )
@@ -352,76 +405,98 @@ function finishRowLeave(element: Element) {
 </script>
 
 <template>
-  <section class="collection-section" :aria-label="t('collection.title')" :aria-busy="loading">
+  <section
+    class="collection-section"
+    :aria-label="t('collection.title')"
+    :aria-busy="loading || rowsChanging"
+  >
     <p class="collection-instructions">
       {{ t('collection.instructions', { action: t(`collection.add.${category}`) }) }}
     </p>
-    <div class="collection-toolbar">
-      <div class="collection-search">
-        <label class="collection-search-field">
-          <span>{{ t('collection.searchLabel') }}</span>
-          <input
-            ref="searchInput"
-            v-model="searchQuery"
-            type="search"
-            autocomplete="off"
-            :placeholder="t('collection.searchPlaceholder')"
-          />
-        </label>
-        <ToolbarTooltip
-          v-if="searchQuery"
-          v-slot="{ describedby }"
-          :text="t('collection.clearSearch')"
-          class="collection-action-tooltip collection-search-clear-tooltip"
-        >
-          <button
-            type="button"
-            class="collection-search-clear"
-            :aria-label="t('collection.clearSearch')"
-            :aria-describedby="describedby"
-            @click="clearSearch"
-          >
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              aria-hidden="true"
-            >
-              <path d="m6 6 12 12M6 18 18 6" />
-            </svg>
-          </button>
-        </ToolbarTooltip>
+    <section class="collection-add-section" :aria-label="t('collection.addSectionTitle')">
+      <h2 class="collection-section-heading">{{ t('collection.addSectionTitle') }}</h2>
+      <div class="collection-toolbar">
+        <CollectionItemDialog :category="category" :items="items" @saved="itemChanged" />
       </div>
-      <CollectionItemDialog :category="category" :items="items" @saved="itemChanged" />
-      <TmdbImportDialog
-        v-if="category === 'all' || category === 'movies' || category === 'tvSeries'"
-        :category="category"
-        @saved="itemChanged"
-      />
-      <IgdbImportDialog
-        v-if="category === 'all' || category === 'videoGames'"
-        @saved="itemChanged"
-      />
-      <BggImportDialog
-        v-if="category === 'all' || category === 'boardGames'"
-        @saved="itemChanged"
-      />
-    </div>
-    <CollectionFilters
-      :model-value="filters"
-      :all-categories="category === 'all'"
-      :media-type="filterMediaType"
-      :active="filtersActive"
-      @update:model-value="Object.assign(filters, $event)"
-      @reset="resetFilters"
-    />
+    </section>
+    <section
+      class="collection-online-add-section"
+      :aria-label="t('collection.onlineAddSectionTitle')"
+    >
+      <h2 class="collection-section-heading">{{ t('collection.onlineAddSectionTitle') }}</h2>
+      <div class="collection-toolbar">
+        <TmdbImportDialog
+          v-if="category === 'all' || category === 'movies' || category === 'tvSeries'"
+          :category="category"
+          @saved="itemChanged"
+        />
+        <IgdbImportDialog
+          v-if="category === 'all' || category === 'videoGames'"
+          @saved="itemChanged"
+        />
+        <BggImportDialog
+          v-if="category === 'all' || category === 'boardGames'"
+          @saved="itemChanged"
+        />
+      </div>
+    </section>
+    <section class="collection-search-section" :aria-label="t('collection.searchSectionTitle')">
+      <h2 class="collection-section-heading">{{ t('collection.searchSectionTitle') }}</h2>
+      <CollectionFilters
+        v-model:page-size="pageSize"
+        :model-value="filters"
+        :all-categories="category === 'all'"
+        :media-type="filterMediaType"
+        :active="filtersActive"
+        @update:model-value="Object.assign(filters, $event)"
+        @reset="resetFilters"
+      >
+        <template #search>
+          <div class="collection-search">
+            <label class="collection-search-field">
+              <span>{{ t('collection.searchLabel') }}</span>
+              <input
+                ref="searchInput"
+                v-model="searchQuery"
+                type="search"
+                autocomplete="off"
+                :placeholder="t('collection.searchPlaceholder')"
+              />
+            </label>
+            <ToolbarTooltip
+              v-if="searchQuery"
+              v-slot="{ describedby }"
+              :text="t('collection.clearSearch')"
+              class="collection-action-tooltip collection-search-clear-tooltip"
+            >
+              <button
+                type="button"
+                class="collection-search-clear"
+                :aria-label="t('collection.clearSearch')"
+                :aria-describedby="describedby"
+                @click="clearSearch"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  aria-hidden="true"
+                >
+                  <path d="m6 6 12 12M6 18 18 6" />
+                </svg>
+              </button>
+            </ToolbarTooltip>
+          </div>
+        </template>
+      </CollectionFilters>
+    </section>
     <p
-      v-if="(normalizedQuery || filtersActive) && !categoryChanging && !loading && !error"
+      v-if="(normalizedQuery || filtersActive) && !rowsChanging && !loading && !error"
       aria-live="polite"
     >
-      {{ t('collection.searchResults', { count: visibleItems.length }) }}
+      {{ t('collection.searchResults', { count: filteredItems.length }) }}
     </p>
     <p v-if="loading" role="status">{{ t('collection.loading') }}</p>
     <div v-if="error" class="collection-error">
@@ -694,7 +769,7 @@ function finishRowLeave(element: Element) {
               </div>
             </td>
           </tr>
-          <tr v-if="!visibleItems.length && !categoryChanging && !loading && !error" key="empty">
+          <tr v-if="!visibleItems.length && !rowsChanging && !loading && !error" key="empty">
             <td
               :colspan="tableCategory === 'all' || tableCategory === 'videoGames' ? 3 : 2"
               class="collection-empty"
@@ -713,6 +788,15 @@ function finishRowLeave(element: Element) {
         </TransitionGroup>
       </table>
     </div>
+    <CollectionPagination
+      v-if="filteredItems.length && !error"
+      :page="currentPage"
+      :page-count="pageCount"
+      :page-size="pageSize"
+      :total="filteredItems.length"
+      :disabled="loading"
+      @change="changePage"
+    />
     <CollectionItemDialog
       v-if="linkedItem"
       :key="linkedItem.id"
@@ -722,9 +806,9 @@ function finishRowLeave(element: Element) {
       hide-trigger
       @saved="itemChanged"
     />
-    <TmdbAttribution v-if="visibleItems.some((item) => item.tmdbId)" />
-    <IgdbAttribution v-if="visibleItems.some((item) => item.igdbId)" />
-    <BggAttribution v-if="visibleItems.some((item) => item.bggId)" />
+    <TmdbAttribution v-if="filteredItems.some((item) => item.tmdbId)" />
+    <IgdbAttribution v-if="filteredItems.some((item) => item.igdbId)" />
+    <BggAttribution v-if="filteredItems.some((item) => item.bggId)" />
   </section>
 </template>
 

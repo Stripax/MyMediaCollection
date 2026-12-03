@@ -98,6 +98,9 @@ describe('Home and collection navigation', () => {
     expect(cover).toBe(702)
     expect(api.mock.calls.filter(([, options]) => options?.method !== 'PUT')).toHaveLength(2)
     expect(router.currentRoute.value.fullPath).toBe('/collection/all')
+    await vi.waitFor(() => expect(layer.classList.contains('item-modal-leave-to')).toBe(true))
+    layer.dispatchEvent(new Event('transitionend', { bubbles: true }))
+    await vi.waitFor(() => expect(useSnackbar().notice.value?.params.name).toBe('Movie box'))
   })
 
   it('animates only the clicked notification away once its item editor opens', async () => {
@@ -158,6 +161,9 @@ describe('Home and collection navigation', () => {
     )
     expect(router.currentRoute.value.fullPath).toBe('/collection/movies')
     expect(api.mock.calls.filter(([, options]) => options?.method !== 'PUT')).toHaveLength(3)
+    await vi.waitFor(() =>
+      expect(useSnackbar().notice.value?.params.name).toBe('Elokuva päivitetty'),
+    )
   })
 
   it('opens a snackbar item from home and allows reopening after cancelling', async () => {
@@ -199,6 +205,9 @@ describe('Home and collection navigation', () => {
     expect(app.get('main h1').text()).toBe(fi.header)
     expect(app.get('main .description').text()).toBe(fi.description)
     expect(app.get('main').element.children).toHaveLength(2)
+    expect(app.findAll('footer.app-footer')).toHaveLength(1)
+    expect(app.get('footer.app-footer').text()).toContain('Juha Karjalainen')
+    expect(app.findAll('footer .service-attribution')).toHaveLength(3)
     expect(app.find('.collection-add-button').exists()).toBe(false)
     expect(app.find('table').exists()).toBe(false)
     expect(app.find('.side-bar-category[aria-pressed="true"]').exists()).toBe(false)

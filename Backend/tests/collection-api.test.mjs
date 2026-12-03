@@ -1416,7 +1416,52 @@ test('collection API stores and validates items in an isolated SQLite database',
     database.exec('ALTER TABLE VersionHistory RENAME TO UnavailableVersionHistory')
     assert.equal((await fetch(historyUrl)).status,503)
     assert.equal((await fetch(historyUrl,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({versionNumber:'2',description:'Valid'})})).status,503)
+    assert.equal((await fetch(historyUrl+'/1',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({versionNumber:'2',description:'Valid'})})).status,503)
+    assert.equal((await fetch(historyUrl+'/1',{method:'DELETE'})).status,503)
     database.exec('ALTER TABLE UnavailableVersionHistory RENAME TO VersionHistory')
+  })
+
+  await t.test('corrects version history fields without changing authors, timestamps or insertion order', async () => {
+    const historyUrl=url.replace('/collection','/version-history')
+    const listed=await (await fetch(historyUrl)).json()
+    const older=listed.at(-1),newest=listed[0]
+    database.prepare('UPDATE VersionHistory SET UserId=? WHERE Id=?').run('future-author',older.id)
+    const edit=(id,body)=>fetch(`${historyUrl}/${id}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+    const body={versionNumber:' 1.0.1 ',description:" Korjattu O'Brien\n<script>Plain text</script> ",userId:'forged',createdAt:'2000-01-01'}
+    const response=await edit(older.id,body)
+    assert.equal(response.status,200)
+    const updated=await response.json()
+    assert.equal(updated.id,older.id)
+    assert.equal(updated.versionNumber,'1.0.1')
+    assert.equal(updated.description,body.description.trim())
+    assert.equal(updated.createdAt,older.createdAt)
+    assert.equal(updated.userId,'future-author')
+    const after=await (await fetch(historyUrl)).json()
+    assert.deepEqual(after.map(entry=>entry.id),listed.map(entry=>entry.id))
+    assert.deepEqual(after[0],newest)
+    assert.equal((await edit(older.id,body)).status,200)
+    const duplicate=await edit(older.id,{versionNumber:newest.versionNumber,description:'Must not save'})
+    assert.equal(duplicate.status,409)
+    assert.equal((await duplicate.json()).code,'version_exists')
+    assert.equal(database.prepare('SELECT Description FROM VersionHistory WHERE Id=?').get(older.id).Description,body.description.trim())
+    for(const invalid of [{versionNumber:' ',description:'Valid'},{versionNumber:'2',description:' '},
+      {versionNumber:'x'.repeat(65),description:'Valid'},{versionNumber:'2',description:'x'.repeat(20001)}])
+      assert.equal((await edit(older.id,invalid)).status,400)
+    assert.equal((await edit(999999,body)).status,404)
+    assert.equal(database.prepare('SELECT COUNT(*) AS count FROM VersionHistory').get().count,listed.length)
+  })
+
+  await t.test('deletes only the requested history entry and exposes the previous latest or empty history', async () => {
+    const historyUrl=url.replace('/collection','/version-history')
+    const collectionBefore=database.prepare('SELECT * FROM Collection ORDER BY Id').all()
+    const listed=await (await fetch(historyUrl)).json()
+    assert.equal((await fetch(`${historyUrl}/${listed[0].id}`,{method:'DELETE'})).status,204)
+    const remaining=await (await fetch(historyUrl)).json()
+    assert.deepEqual(remaining,listed.slice(1))
+    assert.equal((await fetch(`${historyUrl}/${listed[0].id}`,{method:'DELETE'})).status,404)
+    for(const entry of remaining) assert.equal((await fetch(`${historyUrl}/${entry.id}`,{method:'DELETE'})).status,204)
+    assert.deepEqual(await (await fetch(historyUrl)).json(),[])
+    assert.deepEqual(database.prepare('SELECT * FROM Collection ORDER BY Id').all(),collectionBefore)
   })
 
   await t.test('forwards client /api requests through the Vite proxy', async () => {

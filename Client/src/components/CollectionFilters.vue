@@ -5,6 +5,7 @@ import { ref, useId } from 'vue'
 import type { CollectionFilters } from '../composables/useCollectionFilters'
 import ToolbarTooltip from './ToolbarTooltip.vue'
 import {
+  type CollectionPageSize,
   mediaCategories,
   mediaFormats,
   gamePlatforms,
@@ -15,6 +16,7 @@ import {
 import '../style/collection-filters.css'
 
 const filters = defineModel<CollectionFilters>({ required: true })
+const pageSize = defineModel<CollectionPageSize>('pageSize', { required: true })
 defineProps<{ allCategories: boolean; mediaType: number | ''; active: boolean }>()
 const emit = defineEmits<{ reset: [] }>()
 const { t } = useI18n({ useScope: 'global' })
@@ -35,36 +37,39 @@ function hidePanel(element: Element) {
 
 <template>
   <section class="collection-filters">
-    <h2 class="collection-filters-heading">
-      <ToolbarTooltip
-        v-slot="{ describedby }"
-        :text="t(expanded ? 'collection.filters.hide' : 'collection.filters.show')"
-        class="collection-filters-tooltip"
-      >
-        <button
-          type="button"
-          class="collection-filters-toggle"
-          :aria-expanded="expanded"
-          :aria-controls="panelId"
-          :aria-describedby="describedby"
-          @click="expanded = !expanded"
+    <div class="collection-filter-bar">
+      <slot name="search" />
+      <h3 class="collection-filters-heading">
+        <ToolbarTooltip
+          v-slot="{ describedby }"
+          :text="t(expanded ? 'collection.filters.hide' : 'collection.filters.show')"
+          class="collection-filters-tooltip"
         >
-          {{ t('collection.filters.title') }}
-          <svg
-            :class="{ 'collection-filters-arrow-expanded': expanded }"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.75"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
+          <button
+            type="button"
+            class="collection-filters-toggle"
+            :aria-expanded="expanded"
+            :aria-controls="panelId"
+            :aria-describedby="describedby"
+            @click="expanded = !expanded"
           >
-            <path d="m6 9 6 6 6-6" />
-          </svg>
-        </button>
-      </ToolbarTooltip>
-    </h2>
+            {{ t('collection.filters.title') }}
+            <svg
+              :class="{ 'collection-filters-arrow-expanded': expanded }"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.75"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="m6 9 6 6 6-6" />
+            </svg>
+          </button>
+        </ToolbarTooltip>
+      </h3>
+    </div>
     <Transition
       name="collection-filters-expand"
       @before-enter="showPanel"
@@ -186,6 +191,17 @@ function hidePanel(element: Element) {
                 </SelectControl>
               </label>
             </template>
+            <label>
+              <span>{{ t('collection.pagination.pageSize') }}</span>
+              <SelectControl>
+                <select v-model="pageSize" name="PageSize">
+                  <option :value="10">10</option>
+                  <option :value="20">20</option>
+                  <option :value="30">30</option>
+                  <option value="all">{{ t('collection.filters.all') }}</option>
+                </select>
+              </SelectControl>
+            </label>
             <p v-if="allCategories && mediaType === ''" class="collection-filter-hint">
               {{ t('collection.filters.categoryHint') }}
             </p>

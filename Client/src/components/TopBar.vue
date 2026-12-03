@@ -281,8 +281,17 @@ watch(
         </Teleport>
       </Menu.Root>
       <span class="toolbar-divider" aria-hidden="true" />
-      <ToolbarTooltip v-slot="{ describedby }" :text="t('topBar.login')" class="login-tooltip">
-        <button type="button" class="login-button" :aria-describedby="describedby">
+      <ToolbarTooltip
+        v-slot="{ describedby }"
+        :text="t('topBar.loginUnavailable')"
+        class="login-tooltip"
+      >
+        <button
+          type="button"
+          class="login-button"
+          aria-disabled="true"
+          :aria-describedby="describedby"
+        >
           {{ t('topBar.login') }}
           <ToolbarIcon name="login" />
         </button>

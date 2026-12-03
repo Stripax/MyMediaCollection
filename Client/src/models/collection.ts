@@ -14,6 +14,8 @@ export const mediaFormats = [
   { value: otherOption, label: 'Other' },
 ] as const
 
+export type CollectionPageSize = 10 | 20 | 30 | 'all'
+
 export type CollectionCategory = 'all' | (typeof mediaCategories)[number]['id']
 
 export const boardGameFormats = [

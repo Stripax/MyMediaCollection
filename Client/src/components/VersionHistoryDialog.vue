@@ -3,10 +3,13 @@ import { Dialog } from '@ark-ui/vue/dialog'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ToolbarTooltip from './ToolbarTooltip.vue'
+import ToolbarIcon from './ToolbarIcon.vue'
+import DeleteVersionHistoryEntryDialog from './DeleteVersionHistoryEntryDialog.vue'
 import { snackbarElements, useSnackbar } from '../composables/useSnackbar'
 import '../style/collection-item-dialog.css'
 import '../style/positive-button.css'
 import '../style/version-history.css'
+import '../style/collection-actions.css'
 
 interface VersionEntry {
   id: number
@@ -25,14 +28,23 @@ const saving = ref(false)
 const error = ref('')
 const versionNumber = ref('')
 const description = ref('')
+const editingId = ref<number | null>(null)
+const editingVersion = ref('')
+const deleteDialogOpen = ref(false)
+const versionInput = ref<HTMLInputElement | null>(null)
 const transitioning = ref(false)
 const trigger = ref<{ $el: HTMLButtonElement } | null>(null)
 const canSave = computed(
-  () => !!versionNumber.value.trim() && !!description.value.trim() && !saving.value,
+  () =>
+    !!versionNumber.value.trim() &&
+    !!description.value.trim() &&
+    !saving.value &&
+    !deleteDialogOpen.value,
 )
 let activeLoad: AbortController | undefined
 let disposed = false
 let savedVersion: string | undefined
+let savedAction = 'versionHistory.saved'
 
 async function load() {
   activeLoad?.abort()
@@ -64,18 +76,40 @@ onBeforeUnmount(() => {
   activeLoad?.abort()
 })
 
-function prepare() {
+function resetEditor() {
+  editingId.value = null
+  editingVersion.value = ''
   versionNumber.value = ''
   description.value = ''
   dismissMessage(error.value)
   error.value = ''
+}
+function prepare() {
+  resetEditor()
   void load()
+}
+function editEntry(entry: VersionEntry) {
+  if (saving.value || deleteDialogOpen.value) return
+  dismissMessage(error.value)
+  error.value = ''
+  editingId.value = entry.id
+  editingVersion.value = entry.versionNumber
+  versionNumber.value = entry.versionNumber
+  description.value = entry.description
+  nextTick(() => versionInput.value?.focus())
+}
+function entryDeleted(id: number) {
+  activeLoad?.abort()
+  loading.value = false
+  entries.value = entries.value.filter((entry) => entry.id !== id)
+  if (editingId.value === id) resetEditor()
+  nextTick(() => versionInput.value?.focus({ preventScroll: true }))
 }
 function finishClose() {
   transitioning.value = false
   nextTick(() => trigger.value?.$el.focus({ preventScroll: true }))
   if (!savedVersion) return
-  show('versionHistory.saved', 'success', { version: savedVersion })
+  show(savedAction, 'success', { version: savedVersion })
   savedVersion = undefined
 }
 function dateLabel(value: string) {
@@ -92,15 +126,19 @@ async function save() {
   saving.value = true
   dismissMessage(error.value)
   error.value = ''
+  const id = editingId.value
   try {
-    const response = await fetch('/api/version-history', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        versionNumber: versionNumber.value.trim(),
-        description: description.value.trim(),
-      }),
-    })
+    const response = await fetch(
+      id === null ? '/api/version-history' : `/api/version-history/${id}`,
+      {
+        method: id === null ? 'POST' : 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          versionNumber: versionNumber.value.trim(),
+          description: description.value.trim(),
+        }),
+      },
+    )
     if (disposed) return
     if (!response.ok) {
       error.value =
@@ -108,7 +146,9 @@ async function save() {
           ? 'versionHistory.duplicate'
           : response.status === 400
             ? 'versionHistory.validationError'
-            : 'versionHistory.saveError'
+            : response.status === 404
+              ? 'versionHistory.notFound'
+              : 'versionHistory.saveError'
       show(error.value, 'error')
       return
     }
@@ -116,8 +156,11 @@ async function save() {
     if (disposed) return
     activeLoad?.abort()
     loading.value = false
-    entries.value = [entry, ...entries.value.filter((previous) => previous.id !== entry.id)]
+    entries.value = [entry, ...entries.value.filter((previous) => previous.id !== entry.id)].sort(
+      (first, second) => second.id - first.id,
+    )
     savedVersion = entry.versionNumber
+    savedAction = id === null ? 'versionHistory.saved' : 'versionHistory.updated'
     open.value = false
   } catch {
     if (!disposed) {
@@ -134,8 +177,8 @@ async function save() {
   <Dialog.Root
     v-model:open="open"
     :persistent-elements="snackbarElements()"
-    :close-on-escape="!saving"
-    :close-on-interact-outside="!saving"
+    :close-on-escape="!saving && !deleteDialogOpen"
+    :close-on-interact-outside="!saving && !deleteDialogOpen"
     lazy-mount
   >
     <ToolbarTooltip
@@ -177,10 +220,24 @@ async function save() {
                 t('versionHistory.introduction')
               }}</Dialog.Description>
               <form autocomplete="off" class="item-form" @submit.prevent="save">
-                <fieldset class="item-form-fields" :disabled="saving">
+                <div v-if="editingId !== null" class="version-history-editing">
+                  <p role="status">
+                    {{ t('versionHistory.editing', { version: editingVersion }) }}
+                  </p>
+                  <button
+                    type="button"
+                    class="item-dialog-cancel version-history-cancel-edit"
+                    :disabled="saving || deleteDialogOpen"
+                    @click="resetEditor"
+                  >
+                    {{ t('versionHistory.cancelEdit') }}
+                  </button>
+                </div>
+                <fieldset class="item-form-fields" :disabled="saving || deleteDialogOpen">
                   <label class="item-form-field">
                     <span>{{ t('versionHistory.number') }}</span>
                     <input
+                      ref="versionInput"
                       v-model="versionNumber"
                       type="text"
                       name="VersionNumber"
@@ -211,7 +268,11 @@ async function save() {
                   <p v-if="loading" role="status">{{ t('versionHistory.loading') }}</p>
                   <div v-if="loadError">
                     <p class="item-form-error" role="alert">{{ t('versionHistory.loadError') }}</p>
-                    <button type="button" :disabled="loading || saving" @click="load">
+                    <button
+                      type="button"
+                      :disabled="loading || saving || deleteDialogOpen"
+                      @click="load"
+                    >
                       {{ t('collection.retry') }}
                     </button>
                   </div>
@@ -222,8 +283,34 @@ async function save() {
                     <li v-for="(entry, index) in entries" :key="entry.id">
                       <article>
                         <header class="version-history-entry-heading">
-                          <h4>{{ entry.versionNumber }}</h4>
-                          <time :datetime="entry.createdAt">{{ dateLabel(entry.createdAt) }}</time>
+                          <div class="version-history-entry-meta">
+                            <h4>{{ entry.versionNumber }}</h4>
+                            <time :datetime="entry.createdAt">{{
+                              dateLabel(entry.createdAt)
+                            }}</time>
+                          </div>
+                          <div class="version-history-entry-actions">
+                            <button
+                              type="button"
+                              class="collection-icon-button collection-edit-button version-history-edit"
+                              :aria-label="
+                                t('versionHistory.editEntry', { version: entry.versionNumber })
+                              "
+                              :title="
+                                t('versionHistory.editEntry', { version: entry.versionNumber })
+                              "
+                              :disabled="saving || loading || deleteDialogOpen"
+                              @click="editEntry(entry)"
+                            >
+                              <ToolbarIcon name="wrench" />
+                            </button>
+                            <DeleteVersionHistoryEntryDialog
+                              :entry="entry"
+                              :disabled="saving || loading || deleteDialogOpen"
+                              @busy="deleteDialogOpen = $event"
+                              @deleted="entryDeleted"
+                            />
+                          </div>
                         </header>
                         <p class="version-history-description">{{ entry.description }}</p>
                       </article>
@@ -235,7 +322,7 @@ async function save() {
                   <Dialog.CloseTrigger
                     type="button"
                     class="item-dialog-cancel"
-                    :disabled="saving"
+                    :disabled="saving || deleteDialogOpen"
                     >{{ t('collection.cancel') }}</Dialog.CloseTrigger
                   >
                   <button
@@ -243,7 +330,15 @@ async function save() {
                     class="item-dialog-primary version-history-save"
                     :disabled="!canSave"
                   >
-                    {{ t(saving ? 'itemForm.saving' : 'versionHistory.save') }}
+                    {{
+                      t(
+                        saving
+                          ? 'itemForm.saving'
+                          : editingId !== null
+                            ? 'itemForm.saveChanges'
+                            : 'versionHistory.save',
+                      )
+                    }}
                   </button>
                 </div>
               </form>

@@ -213,7 +213,7 @@ describe('Collection table filters', () => {
 
   it('clears incompatible filters when changing the all-view category or sidebar category', async () => {
     const table = await setup()
-    expect(ids()).toHaveLength(items.length)
+    expect(ids()).toHaveLength(10)
     await table.get('select[name="FilterCategory"]').setValue('3')
     await table.get('select[name="FilterPlatform"]').setValue('4')
     expect(ids()).toEqual([7, 9])

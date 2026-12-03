@@ -200,6 +200,14 @@
   font-weight: 600;
 }
 
+.collection-add-tooltip .toolbar-tooltip-content {
+  left: 0;
+  transform: none;
+  width: max-content;
+  max-width: min(24rem, calc(100vw - 2rem));
+  white-space: normal;
+}
+
 .item-form-field input,
 .item-form-field select,
 .item-form-field textarea {

@@ -3,6 +3,7 @@ import './style/theme-palette.css'
 import { computed, ref, shallowRef } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 import TopBar from './components/TopBar.vue'
+import AppFooter from './components/AppFooter.vue'
 import SideBar from './components/SideBar.vue'
 import AppSnackbar from './components/AppSnackbar.vue'
 import MatrixRain from './components/MatrixRain.vue'
@@ -44,6 +45,7 @@ function openCollection(category: CollectionCategory) {
       <RouterView />
     </main>
   </div>
+  <AppFooter />
   <AppSnackbar @edit="editFromSnackbar" />
   <SnackbarItemEditor :request="editRequest" @closed="editRequest = null" @saved="refresh" />
 </template>

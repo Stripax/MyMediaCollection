@@ -5,6 +5,7 @@ import { createMemoryHistory } from 'vue-router'
 import { createAppRouter } from '../../router'
 import App from '../../App.vue'
 import type { CollectionItem } from '../../models/collection'
+import { serviceLogos } from '../../models/serviceLogos'
 import en from '../../lang/en.json'
 import fi from '../../lang/fi.json'
 
@@ -201,6 +202,8 @@ describe('Collection table in the application', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(translated)))
     const { app, i18n } = await mountApp()
     expect(rowNames(app)).toEqual(['Tappajahai', 'Oma kopio', 'Manual name'])
+    expect(app.findAll('.collection-section .service-attribution')).toHaveLength(1)
+    expect(app.findAll('footer .service-attribution')).toHaveLength(3)
     i18n.global.locale.value = 'en'
     await app.vm.$nextTick()
     expect(rowNames(app)).toEqual(['Jaws', 'Oma kopio', 'Manual name'])
@@ -308,7 +311,7 @@ describe('Collection table in the application', () => {
     const row = app.findAll('tbody tr')[2]!
     const name = row.get('.collection-name-button')
     expect(name.text()).toBe('TV-sarja')
-    expect(name.attributes('aria-label')).toBe('Muokkaa kohdetta TV-sarja')
+    expect(name.attributes('aria-label')).toBe(fi.collection.editItem.replace('{name}', 'TV-sarja'))
     await name.trigger('click')
     await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).not.toBeNull())
     const dialog = new DOMWrapper(document.querySelector<HTMLElement>('[role="dialog"]')!)
@@ -530,7 +533,7 @@ describe('Collection table in the application', () => {
     ).toEqual(['Board game', 'Card game', 'Other game', '—'])
   })
 
-  it('places a category-specific add button beside search and prefills the category', async () => {
+  it('groups adding and searching under localized headings and prefills the category', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockImplementation(async () => jsonResponse(items)),
@@ -545,8 +548,34 @@ describe('Collection table in the application', () => {
       expect(app.get('main h1').text()).toBe(
         category === 'all' ? fi.collection.allTitle : fi.sidebar[category],
       )
-      expect(button.text()).toBe(fi.collection.add[category])
-      expect(app.find('.collection-toolbar input[type="search"]').exists()).toBe(true)
+      expect(button.text()).toBe(fi.collection.manualAdd[category])
+      expect(button.find('svg[aria-hidden="true"]').exists()).toBe(true)
+      await app.get('.collection-add-tooltip').trigger('mouseenter')
+      expect(app.get('[role="tooltip"]').text()).toBe(fi.collection.manualAddTooltip)
+      await app.get('.collection-add-tooltip').trigger('mouseleave')
+      for (const source of ['tmdb', 'igdb', 'bgg'] as const) {
+        const sourceButton = app.find(`.${source}-add-button`)
+        if (sourceButton.exists()) {
+          expect(sourceButton.text()).toBe(fi[source].add)
+          expect(sourceButton.get('img').attributes('src')).toBe(serviceLogos[source])
+          expect(sourceButton.get('img').attributes('alt')).toBe('')
+          const tooltip = new DOMWrapper(sourceButton.element.closest('.catalog-add-tooltip')!)
+          await tooltip.trigger('mouseenter')
+          expect(tooltip.get('[role="tooltip"]').text()).toBe(fi[source].addTooltip)
+          expect(sourceButton.attributes('aria-describedby')).toBe(
+            tooltip.get('[role="tooltip"]').attributes('id'),
+          )
+          await tooltip.trigger('mouseleave')
+        }
+      }
+      expect(app.get('.collection-add-section h2').text()).toBe(fi.collection.addSectionTitle)
+      expect(app.get('.collection-online-add-section h2').text()).toBe(
+        fi.collection.onlineAddSectionTitle,
+      )
+      expect(app.get('.collection-search-section h2').text()).toBe(fi.collection.searchSectionTitle)
+      expect(app.find('.collection-toolbar input[type="search"]').exists()).toBe(false)
+      expect(app.find('.collection-search-section input[type="search"]').exists()).toBe(true)
+      expect(app.find('.collection-search-section .collection-filters').exists()).toBe(true)
       expect(app.get('.collection-instructions').text()).toContain(fi.collection.add[category])
       expect(app.get('.collection-instructions').text()).toContain('muokata ja poistaa')
       await button.trigger('click')
@@ -563,7 +592,21 @@ describe('Collection table in the application', () => {
     }
     i18n.global.locale.value = 'en'
     await app.vm.$nextTick()
-    expect(app.get('.collection-add-button').text()).toBe(en.collection.add.boardGames)
+    expect(app.get('.collection-add-button').text()).toBe(en.collection.manualAdd.boardGames)
+    expect(app.get('.collection-add-section h2').text()).toBe(en.collection.addSectionTitle)
+    expect(app.get('.collection-online-add-section h2').text()).toBe(
+      en.collection.onlineAddSectionTitle,
+    )
+    expect(app.get('.collection-search-section h2').text()).toBe(en.collection.searchSectionTitle)
+    expect(app.get('.bgg-add-button').text()).toBe(en.bgg.add)
+    await app.get('.collection-add-tooltip').trigger('mouseenter')
+    expect(app.get('[role="tooltip"]').text()).toBe(en.collection.manualAddTooltip)
+    await app.get('.collection-add-tooltip').trigger('mouseleave')
+    const bggTooltip = new DOMWrapper(
+      app.get('.bgg-add-button').element.closest('.catalog-add-tooltip')!,
+    )
+    await bggTooltip.trigger('mouseenter')
+    expect(bggTooltip.get('[role="tooltip"]').text()).toBe(en.bgg.addTooltip)
     expect(app.get('main h1').text()).toBe(en.sidebar.boardGames)
     expect(app.get('.collection-instructions').text()).toContain(en.collection.add.boardGames)
   })

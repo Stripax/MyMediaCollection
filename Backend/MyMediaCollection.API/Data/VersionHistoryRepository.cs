@@ -36,4 +36,24 @@ public sealed class VersionHistoryRepository(IConfiguration configuration, IWebH
             """, new { VersionNumber = request.VersionNumber.Trim(), Description = request.Description.Trim() },
             cancellationToken: cancellationToken));
     }
+
+    public async Task<VersionHistoryEntry?> UpdateAsync(long id, CreateVersionHistoryRequest request, CancellationToken cancellationToken)
+    {
+        await using var connection = CreateConnection();
+        await connection.OpenAsync(cancellationToken);
+        return await connection.QuerySingleOrDefaultAsync<VersionHistoryEntry>(new CommandDefinition(
+            """
+            UPDATE VersionHistory SET VersionNumber=@VersionNumber, Description=@Description WHERE Id=@Id
+            RETURNING Id, VersionNumber, Description, CreatedAt, UserId;
+            """, new { Id = id, VersionNumber = request.VersionNumber.Trim(), Description = request.Description.Trim() },
+            cancellationToken: cancellationToken));
+    }
+
+    public async Task<bool> DeleteAsync(long id, CancellationToken cancellationToken)
+    {
+        await using var connection = CreateConnection();
+        await connection.OpenAsync(cancellationToken);
+        return await connection.ExecuteAsync(new CommandDefinition("DELETE FROM VersionHistory WHERE Id=@Id;",
+            new { Id = id }, cancellationToken: cancellationToken)) > 0;
+    }
 }

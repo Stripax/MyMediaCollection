@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import SelectControl from './SelectControl.vue'
+import ToolbarTooltip from './ToolbarTooltip.vue'
+import { serviceLogos } from '../models/serviceLogos'
 import { Dialog } from '@ark-ui/vue/dialog'
 import '../style/collection-item-dialog.css'
 import '../style/media-collection.css'
@@ -48,6 +50,13 @@ const props = withDefaults(
   { source: 'tmdb' },
 )
 const isIgdb = computed(() => props.source === 'igdb')
+const logoFailed = ref(false)
+watch(
+  () => props.source,
+  () => {
+    logoFailed.value = false
+  },
+)
 const isBgg = computed(() => props.source === 'bgg')
 const emit = defineEmits<{ saved: []; 'member-selected': [member: TmdbResult] }>()
 const importFormId = useId()
@@ -521,18 +530,36 @@ function finishClose() {
     :close-on-interact-outside="!saving"
     lazy-mount
   >
-    <Dialog.Trigger
-      class="positive-button"
-      :class="`${source}-add-button`"
-      :disabled="
-        disabled ||
-        pendingSave ||
-        transitioning ||
-        (memberPicker && (existingTmdbIds?.length ?? 0) >= 100)
-      "
-      @click="prepare"
-      >{{ memberPicker ? t('mediaCollection.addEntry') : ct('add') }}</Dialog.Trigger
+    <ToolbarTooltip
+      v-slot="{ describedby }"
+      :text="ct('addTooltip')"
+      class="collection-action-tooltip collection-add-tooltip catalog-add-tooltip"
     >
+      <Dialog.Trigger
+        class="positive-button catalog-add-button"
+        :aria-describedby="describedby"
+        :class="`${source}-add-button`"
+        :disabled="
+          disabled ||
+          pendingSave ||
+          transitioning ||
+          (memberPicker && (existingTmdbIds?.length ?? 0) >= 100)
+        "
+        @click="prepare"
+      >
+        <img
+          v-if="!logoFailed"
+          :src="serviceLogos[source]"
+          class="catalog-button-logo"
+          alt=""
+          aria-hidden="true"
+          width="76"
+          height="28"
+          @error="logoFailed = true"
+        />
+        <span>{{ memberPicker ? t('mediaCollection.addEntry') : ct('add') }}</span>
+      </Dialog.Trigger>
+    </ToolbarTooltip>
     <Teleport to="body">
       <Transition
         name="item-modal"

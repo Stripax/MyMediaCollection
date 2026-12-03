@@ -117,7 +117,26 @@
         "videoGames": "Video game {name} was deleted from your collection.",
         "boardGames": "Board or card game {name} was deleted from your collection."
       }
-    }
+    },
+    "pagination": {
+      "pageSize": "Items per page",
+      "label": "Collection pagination",
+      "previous": "Previous",
+      "next": "Next",
+      "page": "Page {page}",
+      "range": "{start}–{end} of {total} items"
+    },
+    "manualAdd": {
+      "all": "Add item manually",
+      "movies": "Add movie manually",
+      "tvSeries": "Add TV series manually",
+      "videoGames": "Add video game manually",
+      "boardGames": "Add board or card game manually"
+    },
+    "manualAddTooltip": "Enter the item's details manually",
+    "addSectionTitle": "Add item - manually",
+    "searchSectionTitle": "Search and filter items",
+    "onlineAddSectionTitle": "Add item - online search"
   },
   "itemForm": {
     "gameType": "Game type",
@@ -167,7 +186,7 @@
   },
   "topBar": {
     "login": "Login",
-    "themesAndInfo": "Themes and information",
+    "themesAndInfo": "Themes and settings",
     "themes": "Themes",
     "languages": "Languages",
     "lightMode": "Light mode",
@@ -177,7 +196,8 @@
     "matrixRainSpeed": "Speed",
     "matrixRainBrightness": "Brightness",
     "matrixRainReset": "Restore defaults",
-    "matrixRainDensity": "Text amount"
+    "matrixRainDensity": "Text amount",
+    "loginUnavailable": "Login has not been implemented in this demo version."
   },
   "settings": "Application settings",
   "language": "Language",
@@ -188,7 +208,7 @@
   "description": "This application makes it easy to manage and list your collection.\nIt is designed to help you manage your collection and provide a clear overview of information about it.\nThe application is a practice project built with Vue 3 using the Composition API.\nYou can add, edit, and delete items in your collection and browse them in different views.\nThe application supports multiple languages and lets you change the language in the interface.\nIt also includes a dark mode that you can enable according to your preference.\n\nChatGPT AI was used to help create this application.",
   "tmdb": {
     "attribution": "Movie and TV data and cover images: The Movie Database (TMDB)",
-    "add": "Add with TMDB search",
+    "add": "Add movie or TV series via TMDB",
     "title": "Add a movie or TV series with TMDB",
     "description": "Search by name, select the correct title and enter the details of your own copy. You can also keep using the manual form.",
     "searchLabel": "Movie or TV series name",
@@ -211,10 +231,11 @@
     "credentialsError": "TMDB authentication failed. Check the API key in the backend settings.",
     "rateLimited": "TMDB request limit reached. Wait a moment and try again.",
     "notFound": "The selected title is no longer available on TMDB. Search again.",
-    "requestError": "The TMDB request failed. Try again or add the item manually."
+    "requestError": "The TMDB request failed. Try again or add the item manually.",
+    "addTooltip": "Fetch the title, cover image, release date and overview of a movie or TV series. TV series also include season and episode counts."
   },
   "igdb": {
-    "add": "Add with IGDB search",
+    "add": "Add video game via IGDB",
     "title": "Add a video game with IGDB",
     "description": "Search by game name, select a title and enter the platform and details of your own copy. IGDB descriptions are usually in English. Manual addition is still available.",
     "searchLabel": "Video game name",
@@ -239,7 +260,8 @@
     "notFound": "The selected game is no longer available on IGDB. Search again.",
     "requestError": "The IGDB request failed. Try again or add the game manually.",
     "availablePlatforms": "Platforms listed by IGDB",
-    "attribution": "Game data and cover images: IGDB.com"
+    "attribution": "Game data and cover images: IGDB.com",
+    "addTooltip": "Fetch a video game’s title, cover image, release date, overview and available platforms."
   },
   "sourceMetadata": {
     "openTmdb": "Open on TMDB",
@@ -279,7 +301,7 @@
     "defaultFormat": "Default format"
   },
   "bgg": {
-    "add": "Add with BGG search",
+    "add": "Add board or card game via BGG",
     "title": "Add a board or card game with BGG",
     "description": "Search by game name, select the correct title and enter the type and details of your own copy. BGG descriptions are usually in English. Manual addition is still available.",
     "searchLabel": "Board or card game name",
@@ -318,7 +340,8 @@
     "enterBaseGameManually": "Enter a base game name",
     "baseGameName": "Base game name",
     "addBaseGame": "Add a required game",
-    "removeBaseGame": "Remove base game selection"
+    "removeBaseGame": "Remove base game selection",
+    "addTooltip": "Fetch a board or card game’s title, cover image, release year, overview, player count, play time, age recommendation, expansion details and required games."
   },
   "mediaCollection": {
     "label": "Collection",
@@ -331,7 +354,7 @@
     "sharedFormat": "All titles in the collection share one format. The first TMDB title provides the cover image.",
     "entryName": "Title {number}",
     "remove": "Remove from collection",
-    "addEntry": "Add a title to the collection",
+    "addEntry": "Add title to collection",
     "contentsRequired": "Add at least one named title to the collection.",
     "searchHint": "Search and select the included movies or series one at a time. Enter the name of your collection in the Name field below.",
     "tooMany": "A collection can contain up to 100 titles."
@@ -349,7 +372,7 @@
   },
   "versionHistory": {
     "title": "Version history",
-    "introduction": "Add a version number and describe its changes. Previous versions are listed below, newest first.",
+    "introduction": "Add a new version or correct an existing entry using its edit button. Versions are listed below, newest first.",
     "number": "Version number",
     "changes": "Changes",
     "history": "Previous versions",
@@ -360,6 +383,23 @@
     "saved": "Version {version} was saved to version history.",
     "duplicate": "This version number is already in the version history.",
     "validationError": "Check the version number and change description.",
-    "saveError": "The version could not be saved. Please try again."
+    "saveError": "The version could not be saved. Please try again.",
+    "editEntry": "Edit version {version}",
+    "deleteEntry": "Delete version {version}",
+    "editing": "Editing version {version}",
+    "cancelEdit": "Cancel editing",
+    "updated": "Version {version} was updated.",
+    "deleteTitle": "Delete version history entry",
+    "deleteConfirmation": "Are you sure you want to delete version {version} and its change description from the version history?",
+    "deleted": "Version {version} was deleted from version history.",
+    "notFound": "This version history entry no longer exists. Reopen version history.",
+    "deleteError": "The version history entry could not be deleted. Please try again."
+  },
+  "footer": {
+    "copyright": "© {year} {author}.",
+    "licenseLabel": "License:",
+    "license": "MIT License",
+    "sources": "Data sources and services",
+    "thirdPartyNotice": "The MIT License applies to the application source code. Third-party data, images and logos are subject to their own terms."
   }
 }

@@ -9,6 +9,49 @@ namespace MyMediaCollection.API.Controllers;
 [Route("api/version-history")]
 public sealed class VersionHistoryController(VersionHistoryRepository repository, ILogger<VersionHistoryController> logger) : ControllerBase
 {
+    [HttpPut("{id:long:min(1)}")]
+    [ProducesResponseType<VersionHistoryEntry>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<ActionResult<VersionHistoryEntry>> Update(long id, CreateVersionHistoryRequest request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var entry = await repository.UpdateAsync(id, request, cancellationToken);
+            if (entry is null) return NotFound();
+            return Ok(entry);
+        }
+        catch (SqliteException exception) when (exception.SqliteExtendedErrorCode == 2067)
+        {
+            return Conflict(new { code = "version_exists" });
+        }
+        catch (SqliteException exception)
+        {
+            logger.LogError(exception, "Could not update version history entry {EntryId}.", id);
+            return Problem(statusCode: 503, title: "Version history could not be updated.");
+        }
+    }
+
+    [HttpDelete("{id:long:min(1)}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<IActionResult> Delete(long id, CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (!await repository.DeleteAsync(id, cancellationToken)) return NotFound();
+            return NoContent();
+        }
+        catch (SqliteException exception)
+        {
+            logger.LogError(exception, "Could not delete version history entry {EntryId}.", id);
+            return Problem(statusCode: 503, title: "Version history could not be deleted.");
+        }
+    }
+
     [HttpGet]
     [ProducesResponseType<IReadOnlyList<VersionHistoryEntry>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]

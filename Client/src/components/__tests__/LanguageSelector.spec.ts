@@ -352,17 +352,26 @@ describe('Language selector', () => {
     expect(blackMode.textContent).toContain(language === 'fi' ? 'Musta tila' : 'Black mode')
   })
 
-  it('restores the saved dark theme and exposes the external Github link', async () => {
-    localStorage.setItem('mmc-theme', 'dark')
-    const app = await mountApp()
-    expect(document.documentElement.dataset.theme).toBe('dark')
-    const github = app.get('a[aria-label="Github"]')
-    expect(github.attributes('href')).toBe('https://github.com/Stripax/MyMediaCollection')
-    expect(github.attributes('target')).toBe('_blank')
-    expect(github.attributes('rel')).toContain('noopener')
-    await app.get('.login-button').trigger('click')
-    expect(app.find('[role="dialog"]').exists()).toBe(false)
-  })
+  it.each(['fi', 'en'])(
+    'restores dark theme and describes the unavailable login in %s',
+    async (language) => {
+      localStorage.setItem('mmc-language', language)
+      localStorage.setItem('mmc-theme', 'dark')
+      const app = await mountApp()
+      expect(document.documentElement.dataset.theme).toBe('dark')
+      const github = app.get('a[aria-label="Github"]')
+      expect(github.attributes('href')).toBe('https://github.com/Stripax/MyMediaCollection')
+      expect(github.attributes('target')).toBe('_blank')
+      expect(github.attributes('rel')).toContain('noopener')
+      expect(app.get('.login-button').attributes('aria-disabled')).toBe('true')
+      await app.get('.login-tooltip').trigger('mouseenter')
+      expect(app.get('[role="tooltip"]').text()).toBe(
+        (language === 'fi' ? fi : en).topBar.loginUnavailable,
+      )
+      await app.get('.login-button').trigger('click')
+      expect(app.find('[role="dialog"]').exists()).toBe(false)
+    },
+  )
 
   it('shows localized tooltips only on hover and dismisses with Escape', async () => {
     localStorage.setItem('mmc-language', 'fi')
@@ -371,7 +380,7 @@ describe('Language selector', () => {
     const tooltip = trigger.element.closest('.toolbar-tooltip')!
     tooltip.dispatchEvent(new MouseEvent('mouseenter'))
     await app.vm.$nextTick()
-    expect(app.get('[role="tooltip"]').text()).toBe('Teemat ja lisätiedot')
+    expect(app.get('[role="tooltip"]').text()).toBe(fi.topBar.themesAndInfo)
     expect(trigger.attributes('aria-describedby')).toBe(
       app.get('[role="tooltip"]').attributes('id'),
     )
@@ -382,7 +391,7 @@ describe('Language selector', () => {
     expect(app.find('[role="tooltip"]').exists()).toBe(false)
     tooltip.dispatchEvent(new MouseEvent('mouseenter'))
     await app.vm.$nextTick()
-    expect(app.get('[role="tooltip"]').text()).toBe('Teemat ja lisätiedot')
+    expect(app.get('[role="tooltip"]').text()).toBe(fi.topBar.themesAndInfo)
     await trigger.trigger('keydown', { key: 'Escape' })
     expect(app.find('[role="tooltip"]').exists()).toBe(false)
     expect(app.get('.login-button').text()).toBe('Kirjautuminen')

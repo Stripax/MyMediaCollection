@@ -48,6 +48,45 @@ function mountTable() {
 }
 
 describe('Vue table row transitions', () => {
+  it('slides page rows out before entering the next page and honors rapid page changes', async () => {
+    const table = mountTable()
+    const items = Array.from({ length: 21 }, (_, index) => ({
+      ...original,
+      id: index + 1,
+      name: `Item ${index + 1}`,
+    }))
+    await table.setProps({ items })
+    await vi.waitFor(() => expect(table.find('.collection-row-enter-active').exists()).toBe(false))
+    const body = table.get('tbody').element
+    const previous = table.findAll('tbody tr[data-item-id]').map((row) => row.element)
+    expect(previous).toHaveLength(10)
+    await table.get('[data-page="2"]').trigger('click')
+    expect(table.findAll('.collection-row-leave-active')).toHaveLength(10)
+    expect(table.find('tr[data-item-id="11"]').exists()).toBe(false)
+    expect(table.find('.collection-empty').exists()).toBe(false)
+    for (const row of previous) {
+      expect(row.getAttribute('aria-hidden')).toBe('true')
+      expect((row as HTMLElement).inert).toBe(true)
+    }
+    await vi.waitFor(() => expect(table.find('tr[data-item-id="11"]').exists()).toBe(true))
+    expect(table.get('tr[data-item-id="11"]').classes()).toContain('collection-row-enter-active')
+    expect(previous.every((row) => !row.isConnected)).toBe(true)
+    expect(table.get('tbody').element).toBe(body)
+    await vi.waitFor(() => expect(table.find('.collection-row-enter-active').exists()).toBe(false))
+    await table.get('[data-page="3"]').trigger('click')
+    await table.get('[data-page="1"]').trigger('click')
+    await vi.waitFor(() => {
+      expect(table.get('.collection-section').attributes('aria-busy')).toBe('false')
+      expect(
+        table.find('.collection-row-leave-active, .collection-row-enter-active').exists(),
+      ).toBe(false)
+    })
+    expect(
+      table.findAll('tbody tr[data-item-id]').map((row) => Number(row.attributes('data-item-id'))),
+    ).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+    expect(table.findAll('tbody')).toHaveLength(1)
+  })
+
   it('highlights only an updated existing row and restarts the highlight on another edit', async () => {
     vi.useFakeTimers()
     const table = mountTable()

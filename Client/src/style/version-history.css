@@ -55,9 +55,38 @@
 .version-history-entry-heading {
   display: flex;
   justify-content: space-between;
-  align-items: baseline;
+  align-items: center;
   flex-wrap: wrap;
   gap: 0.5rem 1rem;
+}
+
+.version-history-entry-meta {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 0.25rem;
+}
+
+.version-history-entry-actions,
+.version-history-editing {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.version-history-entry-actions {
+  flex-shrink: 0;
+}
+
+.version-history-editing {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-bottom: 1rem;
+}
+
+.version-history-editing p {
+  margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .version-history-entry-heading h4 {
