@@ -14,6 +14,7 @@ builder.Services.AddScoped<IgdbSourceService>();
 builder.Services.AddSingleton<IgdbAccess>();
 builder.Services.AddSingleton<BggRequestGate>();
 builder.Services.AddScoped<BggExpansionService>();
+builder.Services.AddScoped<CatalogGroupService>();
 builder.Services.AddHttpClient<BggClient>(client =>
 {
     client.BaseAddress = new Uri(builder.Configuration["Bgg:BaseUrl"] ?? "https://boardgamegeek.com/xmlapi2/");

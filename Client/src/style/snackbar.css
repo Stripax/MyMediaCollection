@@ -10,6 +10,11 @@
   pointer-events: none;
 }
 
+.snackbar-slot {
+  min-width: 0;
+  flex-shrink: 0;
+}
+
 .snackbar {
   position: relative;
   display: flex;
@@ -108,6 +113,31 @@
   height: 1.25rem;
 }
 
+.snackbar-action {
+  flex-shrink: 0;
+  padding: 0.5rem 0.625rem;
+  border: 1px solid currentColor;
+  background: transparent;
+  color: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    background-color 200ms ease,
+    transform 200ms ease;
+}
+.snackbar-action:hover:not(:disabled) {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  transform: scale(1.05);
+}
+.snackbar-action:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+.snackbar-action:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
 .snackbar-close:focus-visible {
   outline: 3px solid currentColor;
   outline-offset: -3px;
@@ -137,7 +167,7 @@
     transform 500ms ease-out;
 }
 
-.snackbar-move {
+.snackbar-stack-move {
   transition: transform 300ms ease-out;
 }
 
@@ -158,7 +188,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .snackbar-move,
+  .snackbar-stack-move,
   .snackbar-enter-active,
   .snackbar-leave-active {
     transition: none;

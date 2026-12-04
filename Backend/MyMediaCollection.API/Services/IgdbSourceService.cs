@@ -18,6 +18,11 @@ public sealed class IgdbSourceService(IgdbClient igdb, CollectionRepository repo
             try
             {
                 var metadata = await igdb.DetailsAsync(checked((int)id), cancellationToken);
+                if (metadata.Groups is not null)
+                {
+                    await repository.CacheCatalogGroupsAsync("IGDB", id, metadata.Groups, "en-US", cancellationToken);
+                    changed = true;
+                }
                 if (metadata.SourceUrl is { } url)
                 {
                     await repository.CacheIgdbSourceUrlAsync(id, url, cancellationToken);

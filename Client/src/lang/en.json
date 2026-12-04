@@ -1,5 +1,69 @@
 {
+  "manualFranchises": {
+    "label": "Franchise / movie series (manual)",
+    "choose": "Select franchise",
+    "create": "Create new franchise…",
+    "name": "New franchise name",
+    "nameRequired": "Enter a name for the new franchise.",
+    "add": "Add franchise selection",
+    "hint": "Supplement provider franchise details manually. Selections are saved when you save the title.",
+    "remove": "Remove manual membership: {name}",
+    "loadError": "Could not load franchises.",
+    "local": "Custom franchise",
+    "linkTitle": "Link an owned title to this franchise",
+    "chooseItem": "Select title from your collection",
+    "link": "Link to franchise",
+    "linked": "{name} was linked to the franchise.",
+    "linkError": "Could not link the title to the franchise. Please try again."
+  },
+  "tvFranchises": {
+    "label": "Franchise",
+    "none": "No franchise",
+    "create": "Create new franchise…",
+    "newName": "New franchise name",
+    "nameRequired": "Enter a name for the new franchise.",
+    "loading": "Loading franchises…",
+    "loadError": "Could not load franchises.",
+    "retry": "Try again"
+  },
+  "catalogGroups": {
+    "close": "Close",
+    "edit": "Edit",
+    "previewNotice": "This title is not in your collection yet. Use its Add button in the list to add it.",
+    "backToEditing": "Back to owned title details",
+    "allGames": "All games in the franchise",
+    "loadingGames": "Loading games in the franchise…",
+    "gamesError": "Could not load games in this franchise.",
+    "noGames": "No games found in this franchise.",
+    "addGame": "Add {name} to your collection",
+    "gamePages": "Franchise game pages",
+    "gameTitle": "{name} — franchise",
+    "gameDescription": "Click a game's name to view its cover and details. Edit opens the selected owned game in its own editing dialog. Use Add in the list to add a missing game.",
+    "allMovies": "All movies in the series",
+    "loadingMovies": "Loading movies in the series…",
+    "moviesError": "Could not load movies in this series.",
+    "retry": "Try again",
+    "noMovies": "No movies found in this series.",
+    "owned": "In your collection",
+    "editOwned": "Edit",
+    "addMovie": "Add {name} to your collection",
+    "movieTitle": "{name} — movie series",
+    "movieDescription": "Click a movie's name to view its cover and details. Edit opens the selected owned title in its own editing dialog. Use Add in the list to add a missing movie.",
+    "filter": "Movie series / franchise",
+    "movieSeries": "Movie series",
+    "franchise": "Franchise",
+    "open": "Show titles in {name}",
+    "title": "{name} — titles in your collection",
+    "description": "Select a title on the right to view its cover and details. Edit opens the selected title in its own editing dialog.",
+    "members": "In your collection: {count} titles",
+    "selectTitle": "Select a title in the series",
+    "unsaved": "This title has unsaved changes. Discard them and switch titles?",
+    "discard": "Discard changes and switch",
+    "keepEditing": "Keep editing"
+  },
   "snackbar": {
+    "undo": "Undo",
+    "actionError": "The action failed. Please try again.",
     "notifications": "Notifications",
     "close": "Dismiss notification"
   },
@@ -74,6 +138,9 @@
     "deleting": "Deleting…",
     "deleted": "{name} was deleted from your collection.",
     "deleteError": "Deleting failed. Please try again.",
+    "deleteUndone": "Deletion of {name} was undone.",
+    "undoDeleteError": "Could not undo deletion of {name}. Please try again.",
+    "undoDeleteConflict": "Could not restore {name} because the same platform or format is already in your collection.",
     "title": "Collection items",
     "loading": "Loading collection…",
     "loadError": "Could not load the collection. Please try again.",
@@ -89,11 +156,11 @@
       "boardGames": "Delete board or card game"
     },
     "deleteConfirmations": {
-      "all": "Are you sure you want to delete “{name}”? This cannot be undone.",
-      "movies": "Are you sure you want to delete “{name}” from Movies? This cannot be undone.",
-      "tvSeries": "Are you sure you want to delete “{name}” from TV series? This cannot be undone.",
-      "videoGames": "Are you sure you want to delete “{name}” from Video games? This cannot be undone.",
-      "boardGames": "Are you sure you want to delete “{name}” from Board and card games? This cannot be undone."
+      "all": "Are you sure you want to delete “{name}”? You can undo the deletion briefly using the notification shown afterwards.",
+      "movies": "Are you sure you want to delete “{name}” from Movies? You can undo the deletion briefly using the notification shown afterwards.",
+      "tvSeries": "Are you sure you want to delete “{name}” from TV series? You can undo the deletion briefly using the notification shown afterwards.",
+      "videoGames": "Are you sure you want to delete “{name}” from Video games? You can undo the deletion briefly using the notification shown afterwards.",
+      "boardGames": "Are you sure you want to delete “{name}” from Board and card games? You can undo the deletion briefly using the notification shown afterwards."
     },
     "notifications": {
       "saved": {
@@ -172,6 +239,9 @@
     "isPhysical": "Physical copy",
     "chooseStoreOptional": "Select a digital store (optional)",
     "version": "Version to edit",
+    "addPlatform": "Add new platform",
+    "addFormat": "Add new format",
+    "addVersionHint": "Choose the details for the new version. The item's existing platforms and formats are retained. To return to editing, select an existing version from the menu above.",
     "versionAdded": "A new platform or format was added to {name}."
   },
   "sidebar": {
@@ -375,6 +445,9 @@
     "formatTitle": "Remove format",
     "confirm": "Are you sure you want to remove the {version} version of {name}? The item and its other versions will remain in your collection.",
     "success": "The {version} version was removed from {name}.",
+    "undone": "Removal of version {version} from {name} was undone.",
+    "undoError": "Could not undo removal of version {version} from {name}. Please try again.",
+    "undoConflict": "Could not restore version {version} to {name} because the same platform or format is already in your collection.",
     "lastVersion": "The last version cannot be removed separately. Use the table delete button to remove the entire item.",
     "changed": "The selected version has changed or been removed. Reopen the item editor and try again.",
     "error": "The version could not be removed. Please try again."

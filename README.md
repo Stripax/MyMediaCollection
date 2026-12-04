@@ -18,7 +18,7 @@ npm run dev
 Open the `/MyMediaCollection/` URL printed by Vite. Production verification:
 
 ```powershell
-npm run test:unit -- --run
+npm run test:unit -- --run --maxWorkers=4
 npm run build
 npm run preview
 ```
@@ -29,6 +29,18 @@ from the exported sample. Source descriptions, translated titles, box contents,
 formats, platforms, covers and TV season information remain available. Cover
 images and service logos load from their external providers; the demo is not
 fully offline. Online search/import buttons show a translated error snackbar.
+
+The demo also supports adding another owned format/platform from the editor,
+undoing item and version deletions, and creating/linking manual movie/game
+franchises and TV franchises. These operations use the same browser-only store.
+Provider-wide movie/game franchise catalogs require online services and are
+replaced with the demo notice; the visitor can still browse and group owned
+titles. The original sample remains unchanged until an explicit export.
+Existing `mmc-public-demo-v1` data is upgraded with empty group and undo registries
+without resetting the visitor's collection. Undo tokens expire after one day;
+expired snapshots are cleaned up on the next write. Snapshots are also removed
+when their snackbar is dismissed or the demo is reset. Restoring a deleted version preserves later changes to the surviving
+versions and shared item details.
 
 Every visitor starts with the same sample. Changes to items, owned versions and
 version history are stored only under `mmc-public-demo-v1` in that browser's
@@ -55,6 +67,23 @@ included in the artifact. The configured base path is `/MyMediaCollection/`;
 hash routing allows collection links to be refreshed without a Pages 404.
 The expected public address is <https://stripax.github.io/MyMediaCollection/>.
 See the [Vite GitHub Pages instructions](https://vite.dev/guide/static-deploy#github-pages).
+
+### Bring later main changes into the demo
+
+Start a new preparation branch from `public` and merge `main` there with
+`git merge --no-commit --no-ff main`. Resolve conflicts by keeping the new
+features together with the demo's `apiRequest` transport, browser persistence,
+demo notices, disabled online import, hash routing and Vite base path. Every new
+API call must go through `src/demo/transport.ts`; implement its local equivalent
+in `src/demo/api.ts`, or show a clear unavailable-feature notice. Never resolve
+all conflicts by taking one branch's files wholesale.
+
+Run the frontend suite and production build above, and verify the production
+preview without the .NET API. Check add/edit/delete/undo, owned versions,
+franchises, filters, refresh, browser isolation and sample reset. Commit the
+tested merge on the preparation branch, then fast-forward `public` to that
+branch. Only pushing `public` triggers the Pages deployment; preparation branches
+do not deploy. Keep `main` separate from these demo adaptations.
 
 ### Refresh the sample explicitly
 
@@ -130,7 +159,7 @@ are in `Client/src/models/collection.ts`. Platforms 1–25 cover Xbox, PlayStati
 Nintendo and Sega consoles; PC is platform 26. Digital PC games require `store`, a
 numeric `GameStore` enum value: Steam = 1, GOG = 2, Epic Games Store = 3,
 Microsoft Store = 4, EA app = 5, Ubisoft Store = 6, Battle.net = 7, itch.io = 8,
-Xbox Store = 9 and PlayStation Store = 10. Other remains 99.
+Xbox Store = 9, PlayStation Store = 10 and Nintendo eShop = 11. Other remains 99.
 
 ```json
 {
@@ -145,7 +174,8 @@ The Digital store field is shown for every video game. It is optional for
 console games; digital PC games require it. Selecting a physical copy clears
 and disables the field. Other categories omit `store` or set it to null.
 The forms offer Xbox Store for Xbox platforms, PlayStation Store for PlayStation
-platforms, and PC stores (Steam through itch.io) for PC. Other remains available
+platforms, Nintendo eShop for Switch, Switch 2, Wii U and 3DS, and PC stores
+(Steam through itch.io) for PC. Other remains available
 for each platform; unlisted platforms use Other, while the Other platform allows
 the full store list. Changing platform clears an incompatible selected store;
 changing to another category omits it when saving. The table
@@ -218,6 +248,31 @@ application's database.
 
 ## Duplicate items and owned versions
 
+### Undo item deletion
+
+Apply `Backend/MyMediaCollection.API/Data/Migrations/016-add-undo-delete.sql`
+after migration 015 before running the updated API. It adds `DeletedAt` and
+`UndoDeleteToken` to `Collection`; it does not change existing items.
+
+The UI requests `DELETE /api/collection/{id}?undo=true`. The API immediately
+hides the item from reads, editing and duplicate matching, while retaining its
+ID, metadata, versions, seasons and box contents. The response is HTTP 200 with
+an `undoToken`. The deletion snackbar offers **Undo** / **Kumoa** for its normal
+visible lifetime, including the existing queue and hover pause behavior.
+`POST /api/collection/{id}/undo-delete` with `{ "token": "..." }` restores it
+atomically and returns the item. The client refreshes the table and shows a green
+notification whose name opens the editor. A conflicting newly added copy returns
+409 without discarding the deleted item's recovery data.
+
+When the snackbar expires or is dismissed, the client posts the same token to
+`/api/collection/{id}/finalize-delete`, permanently deleting the hidden item and
+its dependent ownership rows. Finalization is idempotent and cannot delete an
+already restored item or a later deletion. Abandoned recovery tokens expire
+after 24 hours; their rows are purged on the next undoable deletion. Ordinary
+`DELETE /api/collection/{id}` retains its immediate permanent-delete behavior.
+
+### Formats and platforms
+
 Movies, TV series and video games have one collection item with multiple owned
 versions. Adding another format or platform returns the existing item ID and
 `versionAdded: true`; it does not persist another Collection row. The table
@@ -228,6 +283,17 @@ season ownership and notes are saved independently. Names, source metadata,
 box contents and the cover belong to the shared collection item. Deleting the
 item deletes all of its versions. Notes from all versions are available through
 the table's information button.
+
+The editor also offers **Add new format** / **Add new platform**. Select the new
+copy's details and choose **Add**, or select an existing version to return to
+editing. `POST /api/collection/{id}/versions` adds ownership directly to that item
+and returns HTTP 201 with the updated item and `versionAdded: true`. It accepts
+the usual category and ownership fields (format/platform, store, physical copy,
+TV seasons and notes); the required `Name` field does not rename the item.
+Shared metadata, names, box contents and existing copies are preserved. Missing
+items return 404, unsupported/mismatched categories return 400, and an already
+owned format/platform returns the same 409 duplicate response as normal creation.
+The existing manual and provider-import workflows remain available.
 
 Manual creation and TMDB/IGDB imports return HTTP 409 when the same game platform
 or movie/TV format is already owned. Copy type, store, notes and dates do not
@@ -263,7 +329,28 @@ version 0 promotes one remaining version into the original slot, preserving its
 store, copy type, season ownership and notes. Shared names, metadata, cover, box
 contents, item ID and creation date remain. Promotion and deletion are atomic.
 The editor closes and the table refreshes on success. The last version can only
-be removed using the whole-item delete action. No additional migration is needed.
+be removed using the whole-item delete action.
+
+For undoable version removal, apply migration
+`Backend/MyMediaCollection.API/Data/Migrations/017-add-version-delete-undo.sql`
+after migration 016. It adds `CollectionVersionUndo`, which stores the removed
+ownership data until the snackbar expires or the action is undone. The UI sends
+`DELETE /api/collection/{id}/versions/{versionId}?undo=true` with the same
+`If-Match` header and receives `{ "item": ..., "undoToken": "..." }`.
+The red snackbar offers Undo; successful restoration shows a green notification
+with the version label and a linked item name, and refreshes the table.
+
+`POST /api/collection/{id}/versions/undo-delete` with `{ "token": "..." }`
+restores the ownership as an additional version. Notes, copy type, store,
+timestamps and TV season ownership are retained. The currently promoted primary
+version and any later edits remain unchanged. Conflicting platforms/formats
+return 409 and leave the recovery data available for retry. Tokens are scoped
+to the parent item, single-use, and expire after 24 hours. Dismissing or timing
+out the notification calls `/api/collection/{id}/versions/finalize-delete` with
+the same token; this removes only that recovery record. Permanent parent-item
+deletion cascades to its recovery records. Abandoned expired records are purged
+on the next undoable version removal. The original permanent version-delete API
+without `undo=true` remains available.
 
 After backing up an existing database, previously separate versions can be
 consolidated with this explicit one-off command from the API project directory:
@@ -281,6 +368,127 @@ Migration 014 and consolidation have been applied to the local workspace databas
 after creating a backup.
 
 ## TMDB search and import
+
+### Movie series and game franchises
+
+Apply `Backend/MyMediaCollection.API/Data/Migrations/018-add-catalog-groups.sql`
+after migration 017 before starting the updated backend. `CatalogGroups` caches
+provider group memberships by provider and external item ID. TMDB movie details
+provide `belongs_to_collection`; IGDB queries expand both `franchise` and
+`franchises`. Provider group IDs are namespaced, so TMDB collection 99 and IGDB
+franchise 99 remain separate. TMDB TV series have no equivalent provider grouping;
+their franchises can be assigned manually as described below.
+English TMDB group names take precedence when both translations are imported.
+
+Imported metadata exposes optional `groups` entries with `source`, `id` and
+`name`. Existing owned imports are backfilled during collection loading, without
+changing custom names, ownership, descriptions or covers. Successful empty
+results are cached; unavailable services use a retry delay and do not block
+normal collection access with a provider error. Credentials remain on the server.
+
+Outlined tags below each item open a shared series/franchise browser. Owned
+items are included independently of the current search, filters or page. The
+right-hand list switches the selected title, cover and source details. The
+browser contains no editing fields or Save button. Edit opens the selected
+owned title in its normal, separate item editor, even if the title is hidden by
+table filters or pagination. Cancel returns to the browser; saving refreshes the
+collection and the browser's displayed data. Both cover and metadata
+switch with the existing fade transitions. The series/franchise filter combines
+with name search, format/platform filters and pagination. Movie boxes contribute
+the distinct groups of their TMDB-linked contents, independently of their
+manually chosen box name. Provider membership does not turn a title into an
+owned box or combine separate titles into one collection row.
+
+For TMDB movie series, the editor also loads all movies in the series through
+`GET /api/tmdb/collections/{collectionId}/movies?language=fi-FI` (or `en-US`).
+The backend uses TMDB's collection details endpoint, orders movies by release
+date (undated movies last), and keeps API credentials on the server. Browsing
+does not save anything. Owned movies, including movies inside owned boxes, are
+marked and can open their existing editor. Missing movies have an Add button
+that opens the normal TMDB import form with the movie selected. Choose the
+format and notes, then save; the table and ownership markers refresh through the
+existing collection refresh flow. Existing format merging and duplicate
+validation still apply. No additional database migration is needed for this
+movie list.
+
+IGDB franchise windows likewise show all games reported for the franchise, with
+ownership markers and Add buttons for missing games. The list is paginated in
+20-game pages through
+`GET /api/igdb/franchises/{franchiseId}/games?page=1`. The backend includes games
+whose primary `franchise` or additional `franchises` membership matches, ordered
+by IGDB ID for stable pagination. The server handles IGDB credentials and rate
+limiting through the existing IGDB client. Browsing does not import anything.
+The selected game's cover, summary and reported platforms open in the normal
+IGDB import form. Platform/store restrictions, physical-copy behavior, duplicate
+checks and version merging remain in effect. Saving refreshes collection data
+and ownership markers. The list supports retrying a failed page. TV franchise windows continue
+to list owned titles only. No additional database migration is needed.
+
+In both TMDB series and IGDB franchise windows, clicking the name of a missing
+title previews its cover and source details on the left without saving anything.
+The cover links to that title's provider page, and the existing fade transitions
+apply when switching previews. A missing Finnish TMDB overview falls back to
+English. The Add button remains a separate action opening the normal import
+form. Edit is available only for owned titles and opens a separate editing
+dialog. While previewing an unowned title, return to an owned title to access
+Edit. Successful import returns to the browser and refreshes the collection.
+
+### Manual movie/game franchise memberships
+
+Apply `Backend/MyMediaCollection.API/Data/Migrations/020-add-manual-catalog-groups.sql`
+after migration 019 before starting the updated backend. It adds
+`LocalCatalogGroups` and `CollectionManualCatalogGroups`. The migration has been
+applied to the local workspace database after making a backup. Startup does not
+apply migrations automatically.
+
+Movie and video-game addition, provider import and editing support selecting an
+existing franchise or creating a custom one. New franchises are created only on
+save, with normalized names reused within the category. A matching existing
+provider group name is reused when available. Up to 20 manual memberships can be
+stored per title. These links supplement provider metadata and survive source
+refresh, format/platform merging, version changes and whole-item deletion undo.
+Removing a manual membership in the editor does not remove provider memberships.
+Custom groups use source `LOCAL`; their IDs are separate from TMDB/IGDB group IDs.
+Custom group windows list owned titles, as no external provider ID is available.
+
+The franchise browser also offers a selector to link an already owned title to
+the open movie/game franchise. Manually linked titles use the same tags, filters
+and owned-member browser as provider-linked titles. A provider's full franchise
+list still reflects the provider's data; manually linked titles appear in the
+owned-member list even when the provider omits that relationship.
+
+`GET /api/catalog-groups?mediaType=1` (movies) or `3` (games) lists known provider
+and custom groups. Collection POST/PUT and provider imports accept an optional
+`manualGroups` array of `{ "source": "IGDB", "id": 99 }` or
+`{ "name": "Deus Ex" }` selections. Omission preserves memberships on update;
+an empty array removes the manual links. A new platform/format merges requested
+memberships with the existing title's memberships. Responses expose canonical
+group objects through `manualGroups`. `POST /api/collection/{id}/catalog-groups`
+accepts one selection and adds it to the title without changing its other data.
+
+### TV-series franchises
+
+Apply `Backend/MyMediaCollection.API/Data/Migrations/019-add-tv-franchises.sql`
+after migration 018 before starting the updated backend. It creates
+`TvFranchises` and adds the nullable `Collection.TvFranchiseId` foreign key.
+The migration has been applied to the local workspace database after making a
+backup. Migrations do not run automatically at startup.
+
+Manual addition, TMDB TV-series import and editing offer an optional franchise
+selector. Choose an existing franchise or enter a new name. A new franchise is
+created only when the item is saved; equivalent names reuse the existing entry
+after Unicode, whitespace and case normalization. Franchise membership is shared
+by all owned formats of a TV series. Adding another format preserves its existing
+franchise. Tags, filtering and the shared franchise browser work as for movie
+series, and the browser includes only titles in your own collection. Local TV
+franchises use source `TV`, separate from TMDB and IGDB group identifiers.
+
+`GET /api/tv-franchises` lists existing franchises as `source`, `id` and `name`.
+Collection create/update requests and TMDB import's nested `item` accept an
+optional `tvFranchise` selection: `{ "id": 7 }` selects an existing franchise,
+and `{ "name": "Stargate" }` creates or reuses one. On update, `{}` removes
+membership; omitting the selection preserves it. Responses expose the selected
+franchise through `tvFranchise`. Only TV series accept this selection.
 
 Manual addition remains available for every category. The separate **Add with
 TMDB search** dialog is available on All, Movies and TV series. Search results
@@ -458,7 +666,7 @@ The flag is stored with the user's collection copy, not the shared IGDB record.
 
 All video games can select any defined store or Other. The store may be cleared
 for a console or physical PC game. Digital PC games require one. The new console
-store enum values are 9 (Xbox Store) and 10 (PlayStation Store); existing enum
+store enum values are 9 (Xbox Store), 10 (PlayStation Store) and 11 (Nintendo eShop); existing enum
 values are unchanged. Regular POST/PUT and IGDB import all use the same rules.
 
 ## Localized TMDB item names

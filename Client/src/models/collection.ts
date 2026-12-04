@@ -69,6 +69,7 @@ export const gameStores = [
   { value: 8, label: 'itch.io' },
   { value: 9, label: 'Xbox Store' },
   { value: 10, label: 'PlayStation Store' },
+  { value: 11, label: 'Nintendo eShop' },
   { value: otherOption, label: 'Other' },
 ] as const
 
@@ -82,7 +83,9 @@ export function gameStoreOptions(platform: number | '' | null | undefined) {
         ? store.value === 9
         : platform >= 5 && platform <= 11
           ? store.value === 10
-          : platform === pcPlatform && store.value >= 1 && store.value <= 8),
+          : [17, 18, 22, 25].includes(platform)
+            ? store.value === 11
+            : platform === pcPlatform && store.value >= 1 && store.value <= 8),
   )
 }
 
@@ -98,6 +101,7 @@ export interface TmdbSeason {
 }
 
 export interface CollectionSourceMetadata {
+  groups?: import('./catalogGroups').CatalogGroup[] | null
   source: 'TMDB' | 'IGDB' | 'BGG'
   sourceUrl?: string | null
   title: string
@@ -151,6 +155,8 @@ export function versionFormats(version: CollectionVersion): (number | null)[] {
 }
 
 export interface CollectionItem {
+  manualGroups?: import('./catalogGroups').CatalogGroup[] | null
+  tvFranchise?: import('./catalogGroups').CatalogGroup | null
   versions?: CollectionVersion[]
   id: number
   name: string

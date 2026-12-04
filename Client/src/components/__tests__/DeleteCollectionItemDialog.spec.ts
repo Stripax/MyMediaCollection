@@ -32,6 +32,24 @@ afterEach(() => {
 })
 
 describe('Delete confirmation', () => {
+  it('attaches undo to the deletion notice after the confirmation has closed', async () => {
+    const request = vi
+      .fn()
+      .mockResolvedValue(new Response(JSON.stringify({ undoToken: 'undo-token' })))
+    vi.stubGlobal('fetch', request)
+    const dialog = await openConfirmation()
+    await dialog.get('.collection-delete-confirm').trigger('click')
+    await vi.waitFor(() => expect(wrapper!.emitted('deleted')).toHaveLength(1))
+    expect(useSnackbar().notice.value).toMatchObject({
+      messageKey: 'collection.notifications.deleted.movies',
+      type: 'error',
+      action: { labelKey: 'snackbar.undo' },
+    })
+    expect(useSnackbar().notice.value?.itemId).toBeUndefined()
+    expect(request).toHaveBeenCalledExactlyOnceWith('/api/collection/19?undo=true', {
+      method: 'DELETE',
+    })
+  })
   it.each([
     ['fi', 1, 'movies'],
     ['en', 1, 'movies'],
@@ -119,7 +137,7 @@ describe('Delete confirmation', () => {
       expect(wrapper!.get('button').attributes('aria-expanded')).toBe('true')
       await dialog.get('.collection-delete-confirm').trigger('click')
       await vi.waitFor(() => expect(wrapper!.emitted('deleted')).toHaveLength(1))
-      expect(request).toHaveBeenLastCalledWith('/api/collection/19', { method: 'DELETE' })
+      expect(request).toHaveBeenLastCalledWith('/api/collection/19?undo=true', { method: 'DELETE' })
     },
   )
 

@@ -1,6 +1,10 @@
 <script setup lang="ts">
-import { apiRequest } from '../demo/transport'
+import { apiRequest, demoEnabled } from '../demo/transport'
 import SelectControl from './SelectControl.vue'
+import TvFranchiseField from './TvFranchiseField.vue'
+import ManualFranchiseField from './ManualFranchiseField.vue'
+import LinkFranchiseItem from './LinkFranchiseItem.vue'
+import { useAnimatedHeight } from '../composables/useAnimatedHeight'
 import DeleteCollectionVersionDialog from './DeleteCollectionVersionDialog.vue'
 import { Dialog } from '@ark-ui/vue/dialog'
 import { computed, nextTick, reactive, ref, watch } from 'vue'
@@ -9,12 +13,22 @@ import ToolbarTooltip from './ToolbarTooltip.vue'
 import ToolbarIcon from './ToolbarIcon.vue'
 import CollectionSourceDetails from './CollectionSourceDetails.vue'
 import '../style/details-fade.css'
+import '../style/catalog-groups.css'
 import TvSeasonOwnership from './TvSeasonOwnership.vue'
 import BoardGameFields from './BoardGameFields.vue'
 import MediaCollectionContents from './MediaCollectionContents.vue'
 import FadingCover from './FadingCover.vue'
 import CatalogImportDialog from './CatalogImportDialog.vue'
+import TmdbCollectionMovies from './TmdbCollectionMovies.vue'
+import IgdbFranchiseGames from './IgdbFranchiseGames.vue'
 import type { TmdbResult } from '../models/tmdb'
+import type { IgdbResult } from '../models/igdb'
+import { catalogPreviewItem } from '../models/catalogPreview'
+import type {
+  CatalogGroup,
+  TvFranchiseSelection,
+  ManualGroupSelection,
+} from '../models/catalogGroups'
 import { snackbarElements, useSnackbar } from '../composables/useSnackbar'
 import {
   itemSourceUrl,
@@ -51,17 +65,45 @@ const props = withDefaults(
     category?: CollectionCategory
     hideTrigger?: boolean
     items?: CollectionItem[]
+    group?: CatalogGroup
+    relatedItems?: CollectionItem[]
   }>(),
-  { category: 'all', items: () => [] },
+  { category: 'all', items: () => [], relatedItems: () => [] },
 )
-const emit = defineEmits<{ saved: []; closed: [] }>()
+const emit = defineEmits<{
+  saved: []
+  closed: []
+  'select-related': [id: number]
+  'edit-item': [id: number, target: HTMLElement]
+}>()
+const tvFranchise = ref<TvFranchiseSelection>({})
+const manualGroups = ref<ManualGroupSelection[]>([])
+const manualFranchiseField = ref<InstanceType<typeof ManualFranchiseField> | null>(null)
+const catalogPreview = ref<CollectionItem | null>(null)
+function previewCatalog(result: TmdbResult | IgdbResult) {
+  if (saving.value || versionDialogOpen.value) return
+  catalogPreview.value = catalogPreviewItem(result)
+}
+function catalogImported() {
+  catalogPreview.value = null
+  emit('saved')
+}
 const form = reactive({ MediaType: 1, Name: '', MediaFormat: 1, Info: '' })
+watch(
+  () => form.MediaType,
+  () => {
+    if (!props.item) manualGroups.value = []
+  },
+)
 const selectedVersion = ref(0)
+const addingVersion = computed(() => !!props.item && selectedVersion.value === -1)
+const canAddVersion = computed(() => !!props.item && [1, 2, 3].includes(props.item.mediaType))
 const versions = computed(() => (props.item ? itemVersions(props.item) : []))
 const selectedOwnedVersion = computed(() =>
   versions.value.find((version) => version.id === selectedVersion.value),
 )
 const versionDialogOpen = ref(false)
+const linkingGroup = ref(false)
 function versionDeleted() {
   // Reopen from the refreshed item rather than retaining drafts for a removed version.
   open.value = false
@@ -80,6 +122,23 @@ function versionLabel(version: import('../models/collection').CollectionVersion)
     .join(' / ')
 }
 function chooseVersion() {
+  dismissMessage(error.value)
+  error.value = ''
+  if (addingVersion.value) {
+    selectedPlatform.value = ''
+    selectedStore.value = ''
+    isPhysical.value = false
+    form.MediaFormat =
+      mediaFormats.find(
+        (option) =>
+          !versions.value.some((version) => versionFormats(version).includes(option.value)),
+      )?.value ?? 1
+    form.Info = ''
+    isCompleteBox.value = false
+    ownedSeasons.value = []
+    ownershipVersion.value++
+    return
+  }
   const version = versions.value.find((version) => version.id === selectedVersion.value)
   if (!version) return
   selectedPlatform.value = version.platform ?? ''
@@ -90,6 +149,10 @@ function chooseVersion() {
   isCompleteBox.value = version.isCompleteBox ?? false
   ownedSeasons.value = version.ownedSeasons?.map((season) => ({ ...season })) ?? []
   ownershipVersion.value++
+}
+function startAddingVersion() {
+  selectedVersion.value = -1
+  chooseVersion()
 }
 const selectedPlatform = ref<number | ''>('')
 const selectedStore = ref<number | ''>('')
@@ -159,10 +222,16 @@ let versionAdded = false
 let savedMediaType = 1
 let savedId: number | undefined
 const transitioning = ref(false)
+const dialogContent = ref<{ $el: HTMLElement } | null>(null)
+const { reset: resetHeight } = useAnimatedHeight(
+  () => dialogContent.value?.$el ?? null,
+  () => open.value && !transitioning.value,
+)
 const trigger = ref<{ $el: HTMLButtonElement } | null>(null)
 const returnFocusTarget = ref<HTMLElement | null>(null)
 const posterFailed = ref(false)
 const previewItem = computed(() => {
+  if (catalogPreview.value) return catalogPreview.value
   if (!props.item || !isCollection.value) return props.item
   const cover = inspectedContent.value
   return { ...props.item, tmdbId: cover?.tmdbId ?? null, posterPath: cover?.posterPath ?? null }
@@ -172,16 +241,19 @@ const editSourceUrl = computed(() =>
   previewItem.value ? itemSourceUrl(previewItem.value) : undefined,
 )
 const editMetadata = computed(() =>
-  isCollection.value
-    ? (inspectedContent.value?.sourceMetadata ??
-      (inspectedContent.value?.tmdbId === props.item?.tmdbId ? props.item?.sourceMetadata : null))
-    : props.item?.sourceMetadata,
+  catalogPreview.value
+    ? catalogPreview.value.sourceMetadata
+    : isCollection.value
+      ? (inspectedContent.value?.sourceMetadata ??
+        (inspectedContent.value?.tmdbId === props.item?.tmdbId ? props.item?.sourceMetadata : null))
+      : props.item?.sourceMetadata,
 )
 watch(editPosterUrl, () => {
   posterFailed.value = false
 })
 
 function finishClose() {
+  resetHeight()
   transitioning.value = false
   nextTick(() => {
     const target = [
@@ -245,6 +317,10 @@ function addTmdbMember(member: TmdbResult) {
 }
 
 function prepareForm() {
+  manualGroups.value = props.item?.manualGroups?.map((group) => ({ ...group })) ?? []
+  catalogPreview.value = null
+  tvFranchise.value = props.item?.tvFranchise ? { id: props.item.tvFranchise.id } : {}
+  if (!open.value) resetHeight()
   selectedVersion.value = 0
   inspectedTmdbId.value =
     props.item?.tmdbId !== props.item?.collectionContents?.[0]?.tmdbId
@@ -296,11 +372,41 @@ function prepareForm() {
   initialName.value = form.Name
 }
 
+function selectRelated(id: number) {
+  if (saving.value || versionDialogOpen.value) return
+  catalogPreview.value = null
+  if (id === props.item?.id) return
+  emit('select-related', id)
+}
+watch(
+  () => props.item,
+  (item, previous) => {
+    if (props.group && open.value && item !== previous) {
+      const target = returnFocusTarget.value
+      prepareForm()
+      returnFocusTarget.value = target
+    }
+  },
+)
+
 async function save() {
-  if (saving.value) return
+  if (saving.value || catalogPreview.value || props.group) return
+  if (!addingVersion.value && manualFranchiseField.value?.commit() === false) {
+    reportError('manualFranchises.nameRequired')
+    return
+  }
   dismissMessage(error.value)
   error.value = ''
-  if (!form.Name.trim()) {
+  if (
+    form.MediaType === 2 &&
+    !addingVersion.value &&
+    tvFranchise.value.name !== undefined &&
+    !tvFranchise.value.name.trim()
+  ) {
+    reportError('tvFranchises.nameRequired')
+    return
+  }
+  if (!addingVersion.value && !form.Name.trim()) {
     reportError('itemForm.nameRequired')
     return
   }
@@ -317,6 +423,7 @@ async function save() {
     return
   }
   if (
+    !addingVersion.value &&
     hasMediaFormat.value &&
     isCollection.value &&
     (!collectionContents.value.length ||
@@ -326,18 +433,31 @@ async function save() {
     return
   }
   saving.value = true
-  const requestedName = form.Name.trim()
+  const requestedName =
+    addingVersion.value && props.item ? displayItemName(props.item, locale.value) : form.Name.trim()
   const requestedMediaType = form.MediaType
   try {
     const response = await apiRequest(
-      props.item ? `/api/collection/${props.item.id}` : '/api/collection',
+      props.item
+        ? `/api/collection/${props.item.id}${addingVersion.value ? '/versions' : ''}`
+        : '/api/collection',
       {
-        method: props.item ? 'PUT' : 'POST',
+        method: props.item && !addingVersion.value ? 'PUT' : 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ...form,
           ...(props.item && selectedVersion.value > 0 ? { VersionId: selectedVersion.value } : {}),
           Name: requestedName,
+          ...(form.MediaType === 2 &&
+          !addingVersion.value &&
+          (Object.keys(tvFranchise.value).length || props.item?.tvFranchise)
+            ? { TvFranchise: tvFranchise.value }
+            : {}),
+          ...(!addingVersion.value &&
+          [1, 3].includes(form.MediaType) &&
+          (manualGroups.value.length || props.item?.manualGroups?.length)
+            ? { ManualGroups: manualGroups.value }
+            : {}),
           MediaFormat: isTabletopGame.value
             ? selectedBoardFormat.value
             : hasMediaFormat.value
@@ -348,7 +468,9 @@ async function save() {
             ? { Store: selectedStore.value }
             : {}),
           ...(isVideoGame.value ? { IsPhysical: isPhysical.value } : {}),
-          ...(hasMediaFormat.value && (isCollection.value || props.item?.isCollection)
+          ...(!addingVersion.value &&
+          hasMediaFormat.value &&
+          (isCollection.value || props.item?.isCollection)
             ? {
                 IsCollection: isCollection.value,
                 ...(collectionContents.value.some((entry) => entry.tmdbId)
@@ -374,7 +496,7 @@ async function save() {
                     : [],
               }
             : {}),
-          ...(props.item?.tmdbId
+          ...(props.item?.tmdbId && !addingVersion.value
             ? { NameWasEdited: form.Name.trim() !== initialName.value.trim() }
             : {}),
           ...(form.MediaType === 2 && !isCollection.value
@@ -438,8 +560,8 @@ function reportError(message: string, params: Record<string, string> = {}) {
   <Dialog.Root
     v-model:open="open"
     :persistent-elements="snackbarElements()"
-    :close-on-escape="!saving && !versionDialogOpen"
-    :close-on-interact-outside="!saving && !versionDialogOpen"
+    :close-on-escape="!saving && !versionDialogOpen && !linkingGroup"
+    :close-on-interact-outside="!saving && !versionDialogOpen && !linkingGroup"
     lazy-mount
   >
     <ToolbarTooltip
@@ -490,23 +612,52 @@ function reportError(message: string, params: Record<string, string> = {}) {
           <Dialog.Backdrop class="item-dialog-backdrop" :hidden="false" />
           <Dialog.Positioner class="item-dialog-positioner">
             <Dialog.Content
+              ref="dialogContent"
               class="item-dialog"
               :class="{
                 'item-dialog-add': !item,
                 'item-dialog-edit': !!item,
-                'item-dialog-with-details': !!item?.sourceMetadata,
+                'item-dialog-with-details': !!item?.sourceMetadata || !!catalogPreview,
+                'catalog-group-dialog': !!group,
               }"
               :hidden="false"
             >
               <Dialog.Title class="item-dialog-title">{{
-                t(item ? `collection.editTitles.${formCategory}` : `collection.add.${formCategory}`)
+                group
+                  ? t(
+                      group.source === 'TMDB'
+                        ? 'catalogGroups.movieTitle'
+                        : group.source === 'IGDB'
+                          ? 'catalogGroups.gameTitle'
+                          : 'catalogGroups.title',
+                      { name: group.name },
+                    )
+                  : t(
+                      item
+                        ? `collection.editTitles.${formCategory}`
+                        : `collection.add.${formCategory}`,
+                    )
               }}</Dialog.Title>
               <Dialog.Description class="item-dialog-description">
-                {{ t(item ? 'itemForm.editDescription' : 'itemForm.description') }}
+                {{
+                  t(
+                    group
+                      ? group.source === 'TMDB'
+                        ? 'catalogGroups.movieDescription'
+                        : group.source === 'IGDB'
+                          ? 'catalogGroups.gameDescription'
+                          : 'catalogGroups.description'
+                      : item
+                        ? 'itemForm.editDescription'
+                        : 'itemForm.description',
+                  )
+                }}
               </Dialog.Description>
               <div
                 class="item-dialog-body"
-                :class="{ 'item-dialog-body-with-details': !!item?.sourceMetadata }"
+                :class="{
+                  'item-dialog-body-with-details': !!item?.sourceMetadata || !!catalogPreview,
+                }"
               >
                 <div
                   v-if="editPosterUrl || editMetadata"
@@ -516,7 +667,7 @@ function reportError(message: string, params: Record<string, string> = {}) {
                   <ToolbarTooltip
                     v-if="editPosterUrl && !posterFailed"
                     v-slot="{ describedby }"
-                    :text="item ? t(itemSourceTooltip(item)) : ''"
+                    :text="previewItem ? t(itemSourceTooltip(previewItem)) : ''"
                     :disabled="!editSourceUrl"
                     class="cover-tooltip item-dialog-cover-tooltip"
                   >
@@ -527,10 +678,10 @@ function reportError(message: string, params: Record<string, string> = {}) {
                       :target="editSourceUrl ? '_blank' : undefined"
                       :rel="editSourceUrl ? 'noopener noreferrer' : undefined"
                       :aria-label="
-                        item && editSourceUrl
+                        previewItem && editSourceUrl
                           ? t('sourceMetadata.openSource', {
-                              name: displayItemName(item, locale),
-                              source: itemSourceName(item),
+                              name: displayItemName(previewItem, locale),
+                              source: itemSourceName(previewItem),
                             })
                           : undefined
                       "
@@ -540,7 +691,7 @@ function reportError(message: string, params: Record<string, string> = {}) {
                         mode="out-in"
                         image-class="item-dialog-poster"
                         :src="editPosterUrl"
-                        :alt="item ? displayItemName(item, locale) : ''"
+                        :alt="previewItem ? displayItemName(previewItem, locale) : ''"
                         :width="120"
                         :height="180"
                         @error="
@@ -554,9 +705,13 @@ function reportError(message: string, params: Record<string, string> = {}) {
                   <Transition name="details-fade" mode="out-in">
                     <CollectionSourceDetails
                       v-if="editMetadata"
-                      :key="isCollection ? (inspectedContent?.tmdbId ?? 'single') : 'single'"
+                      :key="
+                        catalogPreview
+                          ? `preview:${catalogPreview.mediaType}:${catalogPreview.tmdbId ?? catalogPreview.igdbId}`
+                          : `${item?.id ?? 'new'}:${isCollection ? (inspectedContent?.tmdbId ?? 'single') : 'single'}`
+                      "
                       :metadata="editMetadata"
-                      :media-type="form.MediaType"
+                      :media-type="catalogPreview?.mediaType ?? form.MediaType"
                     />
                   </Transition>
                 </div>
@@ -566,211 +721,325 @@ function reportError(message: string, params: Record<string, string> = {}) {
                   :aria-busy="saving"
                   @submit.prevent="save"
                 >
-                  <fieldset class="item-form-fields" :disabled="saving || versionDialogOpen">
-                    <dl v-if="item" class="item-form-category">
-                      <dt>{{ t('itemForm.category') }}</dt>
-                      <dd>{{ t(`sidebar.${formCategory}`) }}</dd>
-                    </dl>
-                    <label v-else-if="category === 'all'" class="item-form-field">
-                      <span>{{ t('itemForm.category') }}</span>
-                      <SelectControl>
-                        <select v-model.number="form.MediaType" name="MediaType">
-                          <option v-for="type in mediaTypes" :key="type.value" :value="type.value">
-                            {{ t(type.label) }}
-                          </option>
-                        </select>
-                      </SelectControl>
-                    </label>
-                    <div v-if="item && versions.length > 1" class="collection-version-control">
-                      <label class="item-form-field">
-                        <span>{{ t('itemForm.version') }}</span>
+                  <fieldset
+                    class="item-form-fields"
+                    :disabled="saving || versionDialogOpen || linkingGroup"
+                  >
+                    <template v-if="group">
+                      <strong>{{
+                        t('catalogGroups.members', { count: relatedItems.length })
+                      }}</strong>
+                      <nav
+                        class="catalog-group-members"
+                        :aria-label="t('catalogGroups.selectTitle')"
+                      >
+                        <button
+                          v-for="entry in relatedItems"
+                          :key="entry.id"
+                          type="button"
+                          :aria-pressed="!catalogPreview && entry.id === item?.id"
+                          :data-related-id="entry.id"
+                          @click="selectRelated(entry.id)"
+                        >
+                          {{ displayItemName(entry, locale) }}
+                        </button>
+                      </nav>
+                      <TmdbCollectionMovies
+                        v-if="open && group.source === 'TMDB' && !demoEnabled"
+                        :group-id="group.id"
+                        :items="items"
+                        :previewed-id="catalogPreview?.tmdbId ?? null"
+                        @preview="previewCatalog"
+                        @select-owned="selectRelated"
+                        @saved="catalogImported"
+                      />
+                      <IgdbFranchiseGames
+                        v-if="open && group.source === 'IGDB' && !demoEnabled"
+                        :group-id="group.id"
+                        :items="items"
+                        :previewed-id="catalogPreview?.igdbId ?? null"
+                        @preview="previewCatalog"
+                        @select-owned="selectRelated"
+                        @saved="catalogImported"
+                      />
+                      <p v-if="demoEnabled && ['TMDB', 'IGDB'].includes(group.source)">
+                        {{ t('demo.searchUnavailable') }}
+                      </p>
+                      <LinkFranchiseItem
+                        v-if="item && [1, 3].includes(item.mediaType)"
+                        :group="group"
+                        :media-type="item.mediaType"
+                        :items="items"
+                        @saved="emit('saved')"
+                        @busy="linkingGroup = $event"
+                      />
+                    </template>
+                    <p v-if="catalogPreview" class="catalog-group-preview-notice" role="status">
+                      {{ t('catalogGroups.previewNotice') }}
+                      <button type="button" @click="catalogPreview = null">
+                        {{ t('catalogGroups.backToEditing') }}
+                      </button>
+                    </p>
+                    <div v-if="!group" class="catalog-group-owned-fields">
+                      <dl v-if="item" class="item-form-category">
+                        <dt>{{ t('itemForm.category') }}</dt>
+                        <dd>{{ t(`sidebar.${formCategory}`) }}</dd>
+                      </dl>
+                      <label v-else-if="category === 'all'" class="item-form-field">
+                        <span>{{ t('itemForm.category') }}</span>
                         <SelectControl>
-                          <select
-                            v-model.number="selectedVersion"
-                            name="VersionId"
-                            @change="chooseVersion"
-                          >
+                          <select v-model.number="form.MediaType" name="MediaType">
                             <option
-                              v-for="version in versions"
-                              :key="version.id"
-                              :value="version.id"
+                              v-for="type in mediaTypes"
+                              :key="type.value"
+                              :value="type.value"
                             >
-                              {{ versionLabel(version) }}
+                              {{ t(type.label) }}
                             </option>
                           </select>
                         </SelectControl>
                       </label>
-                      <DeleteCollectionVersionDialog
-                        v-if="selectedOwnedVersion"
-                        :item="item"
-                        :version="selectedOwnedVersion"
-                        :label="versionLabel(selectedOwnedVersion)"
-                        @busy="versionDialogOpen = $event"
-                        @deleted="versionDeleted"
-                      />
-                    </div>
-                    <label
-                      v-if="form.MediaType === 1 || item?.isCollection"
-                      class="item-form-checkbox"
-                    >
-                      <input v-model="isCollection" name="IsCollection" type="checkbox" />
-                      <span>{{ t('mediaCollection.label') }}</span>
-                    </label>
-                    <label class="item-form-field">
-                      <span>{{ t('itemForm.name') }}</span>
-                      <input v-model="form.Name" name="Name" type="text" required maxlength="300" />
-                    </label>
-                    <MediaCollectionContents
-                      v-if="hasMediaFormat && isCollection"
-                      v-model="collectionContents"
-                      :inspected-tmdb-id="inspectedContent?.tmdbId"
-                      @inspect="inspectedTmdbId = $event.tmdbId ?? null"
-                    >
-                      <template v-if="item" #add>
-                        <CatalogImportDialog
-                          :category="form.MediaType === 2 ? 'tvSeries' : 'movies'"
-                          member-picker
-                          :disabled="collectionContents.length >= 100"
-                          :existing-tmdb-ids="
-                            collectionContents.flatMap((entry) =>
-                              entry.tmdbId ? [entry.tmdbId] : [],
-                            )
-                          "
-                          @member-selected="addTmdbMember"
+                      <div
+                        v-if="item && (versions.length > 1 || addingVersion)"
+                        class="collection-version-control"
+                      >
+                        <label class="item-form-field">
+                          <span>{{ t('itemForm.version') }}</span>
+                          <SelectControl>
+                            <select
+                              v-model.number="selectedVersion"
+                              name="VersionId"
+                              @change="chooseVersion"
+                            >
+                              <option
+                                v-for="version in versions"
+                                :key="version.id"
+                                :value="version.id"
+                              >
+                                {{ versionLabel(version) }}
+                              </option>
+                              <option v-if="canAddVersion" :value="-1">
+                                {{ t(isVideoGame ? 'itemForm.addPlatform' : 'itemForm.addFormat') }}
+                              </option>
+                            </select>
+                          </SelectControl>
+                        </label>
+                        <DeleteCollectionVersionDialog
+                          v-if="selectedOwnedVersion"
+                          :item="item"
+                          :version="selectedOwnedVersion"
+                          :label="versionLabel(selectedOwnedVersion)"
+                          @busy="versionDialogOpen = $event"
+                          @deleted="versionDeleted"
                         />
-                      </template>
-                    </MediaCollectionContents>
-                    <BoardGameFields
-                      v-if="isTabletopGame"
-                      v-model:kind="selectedBoardKind"
-                      v-model:base-games="baseGames"
-                      :items="items"
-                      :item-id="item?.id"
-                    />
-
-                    <label v-if="isVideoGame" class="item-form-field">
-                      <span>{{ t('itemForm.platform') }}</span>
-                      <SelectControl>
-                        <select v-model.number="selectedPlatform" name="Platform" required>
-                          <option value="" disabled>{{ t('itemForm.choosePlatform') }}</option>
-                          <option v-if="savedPlatform" :value="savedPlatform.value" disabled>
-                            {{
-                              t('itemForm.currentPlatform', {
-                                platform: optionLabel(savedPlatform),
-                              })
-                            }}
-                          </option>
-                          <option
-                            v-for="platform in availablePlatforms"
-                            :key="platform.value"
-                            :value="platform.value"
-                          >
-                            {{ optionLabel(platform) }}
-                          </option>
-                        </select>
-                      </SelectControl>
-                    </label>
-                    <label v-else-if="isTabletopGame" class="item-form-field">
-                      <span>{{ t('itemForm.gameType') }}</span>
-                      <SelectControl>
-                        <select v-model.number="selectedBoardFormat" name="MediaFormat" required>
-                          <option value="" disabled>{{ t('itemForm.chooseGameType') }}</option>
-                          <option
-                            v-for="format in boardGameFormats"
-                            :key="format.value"
-                            :value="format.value"
-                          >
-                            {{ t(format.label) }}
-                          </option>
-                        </select>
-                      </SelectControl>
-                    </label>
-                    <label v-else-if="hasMediaFormat" class="item-form-field">
-                      <span>{{
-                        t(
-                          form.MediaType === 2 && !isCollection
-                            ? 'tvOwnership.defaultFormat'
-                            : 'itemForm.mediaFormat',
-                        )
-                      }}</span>
-                      <SelectControl>
-                        <select v-model.number="form.MediaFormat" name="MediaFormat" required>
-                          <option v-if="item?.mediaFormat === null" value="" disabled>
-                            {{ t('itemForm.chooseFormat') }}
-                          </option>
-                          <option
-                            v-for="format in mediaFormats"
-                            :key="format.value"
-                            :value="format.value"
-                          >
-                            {{ optionLabel(format) }}
-                          </option>
-                        </select>
-                      </SelectControl>
-                    </label>
-                    <TvSeasonOwnership
-                      v-if="form.MediaType === 2 && !isCollection"
-                      :key="ownershipVersion"
-                      v-model:complete-box="isCompleteBox"
-                      v-model:owned-seasons="ownedSeasons"
-                      :default-format="Number(form.MediaFormat) || 1"
-                      :season-count="item?.sourceMetadata?.numberOfSeasons"
-                      :episode-count="item?.sourceMetadata?.numberOfEpisodes"
-                      :seasons="item?.sourceMetadata?.seasons"
-                    />
-                    <label v-if="isVideoGame" class="item-form-field">
-                      <span>{{ t('itemForm.store') }}</span>
-                      <SelectControl>
-                        <select
-                          v-model.number="selectedStore"
-                          name="Store"
-                          :disabled="isPhysical || selectedPlatform === ''"
-                          :required="isPcGame && !isPhysical"
-                        >
-                          <option value="">
-                            {{
-                              t(
-                                isPcGame && !isPhysical
-                                  ? 'itemForm.chooseStore'
-                                  : 'itemForm.chooseStoreOptional',
+                      </div>
+                      <button
+                        v-if="canAddVersion && !addingVersion"
+                        class="positive-button collection-version-add"
+                        type="button"
+                        @click="startAddingVersion"
+                      >
+                        <ToolbarIcon name="plus" />
+                        {{ t(isVideoGame ? 'itemForm.addPlatform' : 'itemForm.addFormat') }}
+                      </button>
+                      <p v-if="addingVersion" class="collection-version-hint">
+                        {{ t('itemForm.addVersionHint') }}
+                      </p>
+                      <label
+                        v-if="!addingVersion && (form.MediaType === 1 || item?.isCollection)"
+                        class="item-form-checkbox"
+                      >
+                        <input v-model="isCollection" name="IsCollection" type="checkbox" />
+                        <span>{{ t('mediaCollection.label') }}</span>
+                      </label>
+                      <p v-if="addingVersion && item">{{ displayItemName(item, locale) }}</p>
+                      <label v-else class="item-form-field">
+                        <span>{{ t('itemForm.name') }}</span>
+                        <input
+                          v-model="form.Name"
+                          name="Name"
+                          type="text"
+                          required
+                          maxlength="300"
+                        />
+                      </label>
+                      <TvFranchiseField
+                        v-if="form.MediaType === 2 && !addingVersion"
+                        v-model="tvFranchise"
+                        :current="item?.tvFranchise"
+                        :session-key="`${open}:${item?.id ?? 'new'}`"
+                      />
+                      <ManualFranchiseField
+                        v-if="[1, 3].includes(form.MediaType) && !addingVersion"
+                        ref="manualFranchiseField"
+                        v-model="manualGroups"
+                        :media-type="form.MediaType"
+                        :current="item?.manualGroups"
+                        :session-key="`${open}:${item?.id ?? 'new'}`"
+                      />
+                      <MediaCollectionContents
+                        v-if="hasMediaFormat && isCollection && !addingVersion"
+                        v-model="collectionContents"
+                        :inspected-tmdb-id="inspectedContent?.tmdbId"
+                        @inspect="inspectedTmdbId = $event.tmdbId ?? null"
+                      >
+                        <template v-if="item" #add>
+                          <CatalogImportDialog
+                            :category="form.MediaType === 2 ? 'tvSeries' : 'movies'"
+                            member-picker
+                            :disabled="collectionContents.length >= 100"
+                            :existing-tmdb-ids="
+                              collectionContents.flatMap((entry) =>
+                                entry.tmdbId ? [entry.tmdbId] : [],
                               )
-                            }}
-                          </option>
-                          <option
-                            v-for="store in availableStores"
-                            :key="store.value"
-                            :value="store.value"
+                            "
+                            @member-selected="addTmdbMember"
+                          />
+                        </template>
+                      </MediaCollectionContents>
+                      <BoardGameFields
+                        v-if="isTabletopGame"
+                        v-model:kind="selectedBoardKind"
+                        v-model:base-games="baseGames"
+                        :items="items"
+                        :item-id="item?.id"
+                      />
+
+                      <label v-if="isVideoGame" class="item-form-field">
+                        <span>{{ t('itemForm.platform') }}</span>
+                        <SelectControl>
+                          <select v-model.number="selectedPlatform" name="Platform" required>
+                            <option value="" disabled>{{ t('itemForm.choosePlatform') }}</option>
+                            <option v-if="savedPlatform" :value="savedPlatform.value" disabled>
+                              {{
+                                t('itemForm.currentPlatform', {
+                                  platform: optionLabel(savedPlatform),
+                                })
+                              }}
+                            </option>
+                            <option
+                              v-for="platform in availablePlatforms"
+                              :key="platform.value"
+                              :value="platform.value"
+                            >
+                              {{ optionLabel(platform) }}
+                            </option>
+                          </select>
+                        </SelectControl>
+                      </label>
+                      <label v-else-if="isTabletopGame" class="item-form-field">
+                        <span>{{ t('itemForm.gameType') }}</span>
+                        <SelectControl>
+                          <select v-model.number="selectedBoardFormat" name="MediaFormat" required>
+                            <option value="" disabled>{{ t('itemForm.chooseGameType') }}</option>
+                            <option
+                              v-for="format in boardGameFormats"
+                              :key="format.value"
+                              :value="format.value"
+                            >
+                              {{ t(format.label) }}
+                            </option>
+                          </select>
+                        </SelectControl>
+                      </label>
+                      <label v-else-if="hasMediaFormat" class="item-form-field">
+                        <span>{{
+                          t(
+                            form.MediaType === 2 && !isCollection
+                              ? 'tvOwnership.defaultFormat'
+                              : 'itemForm.mediaFormat',
+                          )
+                        }}</span>
+                        <SelectControl>
+                          <select v-model.number="form.MediaFormat" name="MediaFormat" required>
+                            <option v-if="item?.mediaFormat === null" value="" disabled>
+                              {{ t('itemForm.chooseFormat') }}
+                            </option>
+                            <option
+                              v-for="format in mediaFormats"
+                              :key="format.value"
+                              :value="format.value"
+                            >
+                              {{ optionLabel(format) }}
+                            </option>
+                          </select>
+                        </SelectControl>
+                      </label>
+                      <TvSeasonOwnership
+                        v-if="form.MediaType === 2 && !isCollection"
+                        :key="ownershipVersion"
+                        v-model:complete-box="isCompleteBox"
+                        v-model:owned-seasons="ownedSeasons"
+                        :default-format="Number(form.MediaFormat) || 1"
+                        :season-count="item?.sourceMetadata?.numberOfSeasons"
+                        :episode-count="item?.sourceMetadata?.numberOfEpisodes"
+                        :seasons="item?.sourceMetadata?.seasons"
+                      />
+                      <label v-if="isVideoGame" class="item-form-field">
+                        <span>{{ t('itemForm.store') }}</span>
+                        <SelectControl>
+                          <select
+                            v-model.number="selectedStore"
+                            name="Store"
+                            :disabled="isPhysical || selectedPlatform === ''"
+                            :required="isPcGame && !isPhysical"
                           >
-                            {{ optionLabel(store) }}
-                          </option>
-                        </select>
-                      </SelectControl>
-                    </label>
-                    <label v-if="isVideoGame" class="item-form-checkbox">
-                      <input v-model="isPhysical" type="checkbox" name="IsPhysical" />
-                      <span>{{ t('itemForm.isPhysical') }}</span>
-                    </label>
-                    <label class="item-form-field">
-                      <span>{{ t('itemForm.info') }}</span>
-                      <textarea
-                        v-model="form.Info"
-                        name="Info"
-                        rows="4"
-                        maxlength="10000"
-                      ></textarea>
-                    </label>
+                            <option value="">
+                              {{
+                                t(
+                                  isPcGame && !isPhysical
+                                    ? 'itemForm.chooseStore'
+                                    : 'itemForm.chooseStoreOptional',
+                                )
+                              }}
+                            </option>
+                            <option
+                              v-for="store in availableStores"
+                              :key="store.value"
+                              :value="store.value"
+                            >
+                              {{ optionLabel(store) }}
+                            </option>
+                          </select>
+                        </SelectControl>
+                      </label>
+                      <label v-if="isVideoGame" class="item-form-checkbox">
+                        <input v-model="isPhysical" type="checkbox" name="IsPhysical" />
+                        <span>{{ t('itemForm.isPhysical') }}</span>
+                      </label>
+                      <label class="item-form-field">
+                        <span>{{ t('itemForm.info') }}</span>
+                        <textarea
+                          v-model="form.Info"
+                          name="Info"
+                          rows="4"
+                          maxlength="10000"
+                        ></textarea>
+                      </label>
+                    </div>
                   </fieldset>
-                  <p v-if="error" class="item-form-error" role="alert">
+                  <p v-if="error && !group" class="item-form-error" role="alert">
                     {{ t(error, errorParams) }}
                   </p>
                   <div class="item-dialog-actions">
                     <Dialog.CloseTrigger
                       class="item-dialog-cancel"
                       type="button"
-                      :disabled="saving || versionDialogOpen"
-                      >{{ t('itemForm.close') }}</Dialog.CloseTrigger
+                      :disabled="saving || versionDialogOpen || linkingGroup"
+                      >{{
+                        t(group ? 'catalogGroups.close' : 'itemForm.close')
+                      }}</Dialog.CloseTrigger
                     >
                     <button
+                      v-if="group && item && !catalogPreview"
+                      type="button"
+                      class="positive-button catalog-group-edit-button"
+                      @click="emit('edit-item', item.id, $event.currentTarget as HTMLElement)"
+                    >
+                      {{ t('catalogGroups.edit') }}
+                    </button>
+                    <button
+                      v-if="!group"
                       class="item-dialog-primary"
                       type="submit"
                       :disabled="saving || versionDialogOpen"
@@ -779,7 +1048,7 @@ function reportError(message: string, params: Record<string, string> = {}) {
                         t(
                           saving
                             ? 'itemForm.saving'
-                            : item
+                            : item && !addingVersion
                               ? 'itemForm.saveChanges'
                               : 'itemForm.add',
                         )

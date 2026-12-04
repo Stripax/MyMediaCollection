@@ -1,6 +1,7 @@
 import { gamePlatforms, otherOption } from './collection'
 
 export interface IgdbResult {
+  groups?: import('./catalogGroups').CatalogGroup[] | null
   igdbId: number
   title: string
   overview: string

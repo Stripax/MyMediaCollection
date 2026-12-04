@@ -27,6 +27,172 @@ const save = (api: ReturnType<typeof createDemoApi>, body: object, id?: number) 
   })
 
 describe('Browser-only demo collection', () => {
+  it('accepts undo deletion URLs and restores the item only in the same browser', async () => {
+    const browser = storage()
+    const api = createDemoApi(browser)
+    const item = (await list(api))[0]!
+    const deleted = await api.request(`/api/collection/${item.id}?undo=true`, { method: 'DELETE' })
+    expect(deleted.status).toBe(200)
+    const { undoToken } = await deleted.json()
+    expect(typeof undoToken).toBe('string')
+    expect((await list(api)).some((entry) => entry.id === item.id)).toBe(false)
+    const options = { method: 'POST', body: JSON.stringify({ token: undoToken }) }
+    expect(
+      (await createDemoApi(storage()).request(`/api/collection/${item.id}/undo-delete`, options))
+        .status,
+    ).toBe(404)
+    const reloaded = createDemoApi(browser)
+    expect((await reloaded.request(`/api/collection/${item.id}/undo-delete`, options)).ok).toBe(
+      true,
+    )
+    expect((await list(api)).find((entry) => entry.id === item.id)).toEqual(item)
+    expect((await api.request(`/api/collection/${item.id}/undo-delete`, options)).status).toBe(404)
+  })
+
+  it('finalizes deletions and rejects undo that would create a duplicate', async () => {
+    const api = createDemoApi(storage())
+    const item = await (await save(api, movie())).json()
+    const deleted = await (
+      await api.request(`/api/collection/${item.id}?undo=true`, { method: 'DELETE' })
+    ).json()
+    const replacement = await (await save(api, movie())).json()
+    expect(replacement.id).not.toBe(item.id)
+    const options = { method: 'POST', body: JSON.stringify({ token: deleted.undoToken }) }
+    expect((await api.request(`/api/collection/${item.id}/undo-delete`, options)).status).toBe(409)
+    expect((await api.request(`/api/collection/${item.id}/finalize-delete`, options)).status).toBe(
+      204,
+    )
+    expect((await api.request(`/api/collection/${item.id}/undo-delete`, options)).status).toBe(404)
+  })
+
+  it('adds versions through the editor route while preserving shared metadata and notes', async () => {
+    const api = createDemoApi(storage())
+    const original = (await list(api)).find(
+      (item) => item.mediaType === 1 && item.tmdbId && !item.isCollection,
+    )!
+    const format = [1, 2, 3, 99].find(
+      (format) => !original.versions!.some((version) => version.mediaFormat === format),
+    )!
+    const options = {
+      method: 'POST',
+      body: JSON.stringify({
+        Name: original.name,
+        MediaType: 1,
+        MediaFormat: format,
+        Info: 'New version note',
+      }),
+    }
+    const result = await api.request(`/api/collection/${original.id}/versions`, options)
+    expect(result.status).toBe(201)
+    const added = await result.json()
+    expect(added.tmdbId).toBe(original.tmdbId)
+    expect(added.posterPath).toBe(original.posterPath)
+    expect(added.versions.slice(0, -1)).toEqual(original.versions)
+    expect(added.versions.at(-1).info).toBe('New version note')
+    expect((await api.request(`/api/collection/${original.id}/versions`, options)).status).toBe(409)
+    expect((await api.request('/api/collection/99999/versions', options)).status).toBe(404)
+  })
+
+  it('undoes version removal without reverting later edits to the item or surviving version', async () => {
+    const api = createDemoApi(storage())
+    const original = await (await save(api, movie(1))).json()
+    const added = await (
+      await api.request(`/api/collection/${original.id}/versions`, {
+        method: 'POST',
+        body: JSON.stringify(movie(2)),
+      })
+    ).json()
+    const deleted = await (
+      await api.request(`/api/collection/${original.id}/versions/0?undo=true`, {
+        method: 'DELETE',
+        headers: { 'If-Match': `"${added.versions[0].deletionToken}"` },
+      })
+    ).json()
+    expect(typeof deleted.undoToken).toBe('string')
+    expect(deleted.item.versions).toHaveLength(1)
+    await save(
+      api,
+      { ...movie(2), Name: 'Edited after deletion', Info: 'Retain this note' },
+      original.id,
+    )
+    const restored = await (
+      await api.request(`/api/collection/${original.id}/versions/undo-delete`, {
+        method: 'POST',
+        body: JSON.stringify({ token: deleted.undoToken }),
+      })
+    ).json()
+    expect(restored.name).toBe('Edited after deletion')
+    expect(restored.info).toBe('Retain this note')
+    expect(
+      restored.versions.map((version: { mediaFormat: number }) => version.mediaFormat),
+    ).toEqual([2, 1])
+  })
+
+  it('creates, reuses, links and removes manual franchises without contacting a server', async () => {
+    const browser = storage()
+    const api = createDemoApi(browser)
+    const first = await (
+      await save(api, { ...movie(), ManualGroups: [{ name: ' Demo   franchise ' }] })
+    ).json()
+    const groups = await (await api.request('/api/catalog-groups?mediaType=1')).json()
+    expect(groups).toEqual([{ source: 'LOCAL', id: 1, name: 'Demo franchise' }])
+    expect(await (await api.request('/api/catalog-groups?mediaType=3')).json()).toEqual([])
+    const second = await (
+      await save(api, {
+        ...movie(),
+        Name: 'Another member',
+        ManualGroups: [{ name: 'demo franchise' }],
+      })
+    ).json()
+    expect(second.manualGroups).toEqual(first.manualGroups)
+    const third = await (await save(api, { ...movie(), Name: 'Third member' })).json()
+    expect(
+      (
+        await api.request(`/api/collection/${third.id}/catalog-groups`, {
+          method: 'POST',
+          body: JSON.stringify(groups[0]),
+        })
+      ).ok,
+    ).toBe(true)
+    const reloaded = createDemoApi(browser)
+    expect((await list(reloaded)).find((item) => item.id === third.id)?.manualGroups).toEqual(
+      groups,
+    )
+    expect((await save(reloaded, { ...movie(), ManualGroups: [] }, first.id)).ok).toBe(true)
+    expect((await list(api)).find((item) => item.id === first.id)?.manualGroups).toEqual([])
+  })
+
+  it('supports TV franchises and upgrades existing visitor storage without resetting their collection', async () => {
+    const browser = storage()
+    browser.setItem(demoStorageKey, JSON.stringify({ collection: [], history: [] }))
+    const api = createDemoApi(browser)
+    expect(await list(api)).toEqual([])
+    const first = await (
+      await save(api, {
+        Name: 'Demo TV series',
+        MediaType: 2,
+        MediaFormat: 1,
+        TvFranchise: { name: 'TV universe' },
+      })
+    ).json()
+    const groups = await (await api.request('/api/tv-franchises')).json()
+    expect(groups).toEqual([first.tvFranchise])
+    const second = await (
+      await save(api, {
+        Name: 'Related TV series',
+        MediaType: 2,
+        MediaFormat: 1,
+        TvFranchise: { id: groups[0].id },
+      })
+    ).json()
+    expect(second.tvFranchise).toEqual(first.tvFranchise)
+    await save(api, { Name: first.name, MediaType: 2, MediaFormat: 1, TvFranchise: {} }, first.id)
+    expect((await list(api)).find((item) => item.id === first.id)?.tvFranchise).toBeNull()
+    api.reset()
+    expect(await (await api.request('/api/tv-franchises')).json()).toEqual([])
+    expect(await list(api)).toHaveLength(seed.length)
+  })
+
   it('isolates visitor A deletions from visitor B and the bundled sample', async () => {
     const a = createDemoApi(storage())
     const b = createDemoApi(storage())

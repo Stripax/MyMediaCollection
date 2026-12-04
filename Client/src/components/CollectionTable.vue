@@ -22,6 +22,8 @@ import BggAttribution from './BggAttribution.vue'
 import ToolbarTooltip from './ToolbarTooltip.vue'
 import GamePlatformBadge from './GamePlatformBadge.vue'
 import MediaFormatBadges from './MediaFormatBadges.vue'
+import CatalogGroupBadges from './CatalogGroupBadges.vue'
+import { catalogGroupKey, itemCatalogGroups, type CatalogGroup } from '../models/catalogGroups'
 import IgdbImportDialog from './IgdbImportDialog.vue'
 import IgdbAttribution from './IgdbAttribution.vue'
 import {
@@ -102,6 +104,35 @@ const {
   reset: resetFilters,
   matches: matchesFilters,
 } = useCollectionFilters(() => props.category)
+const selectedGroup = ref<CatalogGroup | null>(null)
+const groupItemId = ref<number | null>(null)
+const groupEditor = ref<InstanceType<typeof CollectionItemDialog> | null>(null)
+const groupItems = computed(() =>
+  props.items.filter(
+    (item) =>
+      selectedGroup.value &&
+      itemCatalogGroups(item).some(
+        (group) => catalogGroupKey(group) === catalogGroupKey(selectedGroup.value!),
+      ),
+  ),
+)
+const groupItem = computed(
+  () => groupItems.value.find((item) => item.id === groupItemId.value) ?? groupItems.value[0],
+)
+const availableGroups = computed(() => {
+  const groups = props.items
+    .filter((item) => filterMediaType.value === '' || item.mediaType === filterMediaType.value)
+    .flatMap(itemCatalogGroups)
+  return [...new Map(groups.map((group) => [catalogGroupKey(group), group])).values()].sort(
+    (a, b) => a.name.localeCompare(b.name, locale.value),
+  )
+})
+async function openGroup(group: CatalogGroup, trigger: HTMLElement, itemId: number) {
+  selectedGroup.value = group
+  groupItemId.value = itemId
+  await nextTick()
+  groupEditor.value?.openEditor(trigger)
+}
 const tableElement = ref<HTMLTableElement | null>(null)
 const highlights = new Map<number, { row: HTMLElement; timer: ReturnType<typeof setTimeout> }>()
 const editedFields: (keyof CollectionItem)[] = [
@@ -187,6 +218,12 @@ async function editRequiredGame(game: BoardGameReference, event: MouseEvent) {
   if (!item) return
   const target = event.currentTarget as HTMLElement
   linkedItemId.value = item.id
+  await nextTick()
+  linkedEditor.value?.openEditor(target)
+}
+
+async function editGroupItem(id: number, target: HTMLElement) {
+  linkedItemId.value = id
   await nextTick()
   linkedEditor.value?.openEditor(target)
 }
@@ -448,6 +485,7 @@ function finishRowLeave(element: Element) {
         :all-categories="category === 'all'"
         :media-type="filterMediaType"
         :active="filtersActive"
+        :groups="availableGroups"
         @update:model-value="Object.assign(filters, $event)"
         @reset="resetFilters"
       >
@@ -662,6 +700,10 @@ function finishRowLeave(element: Element) {
                       :store="version.store"
                     />
                   </div>
+                  <CatalogGroupBadges
+                    :groups="itemCatalogGroups(item)"
+                    @select="(group, trigger) => openGroup(group, trigger, item.id)"
+                  />
                   <div v-if="item.mediaType === 4" class="bgg-item-badges">
                     <span
                       v-if="formatLabel(item)"
@@ -807,6 +849,19 @@ function finishRowLeave(element: Element) {
       @saved="itemChanged"
     />
     <TmdbAttribution v-if="filteredItems.some((item) => item.tmdbId)" />
+    <CollectionItemDialog
+      v-if="selectedGroup && groupItem"
+      ref="groupEditor"
+      :item="groupItem"
+      :items="items"
+      :group="selectedGroup"
+      :related-items="groupItems"
+      hide-trigger
+      @select-related="groupItemId = $event"
+      @edit-item="editGroupItem"
+      @closed="selectedGroup = null"
+      @saved="itemChanged"
+    />
     <IgdbAttribution v-if="filteredItems.some((item) => item.igdbId)" />
     <BggAttribution v-if="filteredItems.some((item) => item.bggId)" />
   </section>

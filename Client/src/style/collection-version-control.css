@@ -3,6 +3,18 @@
   min-width: 0;
 }
 
+.collection-version-add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.625rem;
+}
+
+.collection-version-hint {
+  margin: 0;
+  line-height: 1.5;
+}
+
 .collection-version-control .select-control-trigger {
   min-height: 3rem;
   padding-right: 5.5rem;

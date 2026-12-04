@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { ref, useId } from 'vue'
 import type { CollectionFilters } from '../composables/useCollectionFilters'
 import ToolbarTooltip from './ToolbarTooltip.vue'
+import { catalogGroupKey, type CatalogGroup } from '../models/catalogGroups'
 import {
   type CollectionPageSize,
   mediaCategories,
@@ -17,7 +18,15 @@ import '../style/collection-filters.css'
 
 const filters = defineModel<CollectionFilters>({ required: true })
 const pageSize = defineModel<CollectionPageSize>('pageSize', { required: true })
-defineProps<{ allCategories: boolean; mediaType: number | ''; active: boolean }>()
+withDefaults(
+  defineProps<{
+    allCategories: boolean
+    mediaType: number | ''
+    active: boolean
+    groups?: CatalogGroup[]
+  }>(),
+  { groups: () => [] },
+)
 const emit = defineEmits<{ reset: [] }>()
 const { t } = useI18n({ useScope: 'global' })
 const expanded = ref(false)
@@ -78,6 +87,27 @@ function hidePanel(element: Element) {
       <div v-if="expanded" :id="panelId" class="collection-filters-panel">
         <div class="collection-filters-clip">
           <fieldset class="collection-filter-fields" :aria-label="t('collection.filters.title')">
+            <label v-if="groups.length">
+              <span>{{ t('catalogGroups.filter') }}</span>
+              <SelectControl>
+                <select v-model="filters.group" name="FilterGroup">
+                  <option value="">{{ t('collection.filters.all') }}</option>
+                  <option
+                    v-for="group in groups"
+                    :key="catalogGroupKey(group)"
+                    :value="catalogGroupKey(group)"
+                  >
+                    {{ group.name }} ({{
+                      group.source === 'TV'
+                        ? t('sidebar.tvSeries')
+                        : group.source === 'LOCAL'
+                          ? t('manualFranchises.local')
+                          : group.source
+                    }})
+                  </option>
+                </select>
+              </SelectControl>
+            </label>
             <label v-if="allCategories">
               <span>{{ t('collection.category') }}</span>
               <SelectControl>

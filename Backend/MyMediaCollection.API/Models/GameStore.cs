@@ -12,5 +12,6 @@ public enum GameStore
     ItchIo = 8,
     XboxStore = 9,
     PlayStationStore = 10,
+    NintendoEShop = 11,
     Other = 99
 }

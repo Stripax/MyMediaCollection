@@ -1,6 +1,7 @@
 import type { TmdbSeason } from './collection'
 
 export interface TmdbResult {
+  groups?: import('./catalogGroups').CatalogGroup[] | null
   tmdbId: number
   mediaType: number
   language: string

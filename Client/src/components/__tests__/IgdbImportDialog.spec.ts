@@ -48,7 +48,7 @@ afterEach(() => {
 })
 
 describe('IGDB import', () => {
-  it('offers Xbox, PlayStation and PC stores only for their platforms', async () => {
+  it('offers Xbox, PlayStation, Nintendo and PC stores only for their platforms', async () => {
     vi.stubGlobal(
       'fetch',
       vi
@@ -70,7 +70,14 @@ describe('IGDB import', () => {
     await dialog.get('select[name="Platform"]').setValue('9')
     expect(options()).toEqual(['', '10', '99'])
     expect((dialog.get('select[name="Store"]').element as HTMLSelectElement).value).toBe('')
+    for (const platform of [17, 18, 22, 25]) {
+      await dialog.get('select[name="Platform"]').setValue(String(platform))
+      expect(options()).toEqual(['', '11', '99'])
+      expect(dialog.get('select[name="Store"]').text()).toContain('Nintendo eShop')
+      await dialog.get('select[name="Store"]').setValue('11')
+    }
     await dialog.get('select[name="Platform"]').setValue('26')
+    expect((dialog.get('select[name="Store"]').element as HTMLSelectElement).value).toBe('')
     expect(options()).toEqual(['', '1', '2', '3', '4', '5', '6', '7', '8', '99'])
   })
 

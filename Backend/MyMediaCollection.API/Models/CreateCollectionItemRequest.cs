@@ -4,6 +4,9 @@ namespace MyMediaCollection.API.Models;
 
 public sealed class CreateCollectionItemRequest : IValidatableObject
 {
+    [MaxLength(20)]
+    public IReadOnlyList<ManualCatalogGroupSelection>? ManualGroups { get; init; }
+    public TvFranchiseSelection? TvFranchise { get; init; }
     [Range(0, long.MaxValue)]
     public long? VersionId { get; init; }
     [Required, StringLength(300)]
@@ -42,6 +45,10 @@ public sealed class CreateCollectionItemRequest : IValidatableObject
 
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
+        if (ManualGroups is { Count: > 0 } && MediaType is not (MediaType.Movie or MediaType.VideoGame))
+            yield return new ValidationResult("Manual franchises are available for movies and video games.", [nameof(ManualGroups)]);
+        if (TvFranchise is not null && MediaType != MediaType.TvSeries)
+            yield return new ValidationResult("TV franchises are only available for TV series.", [nameof(TvFranchise)]);
         if (CoverTmdbId.HasValue && (MediaType is not (MediaType.Movie or MediaType.TvSeries) || IsCollection == false || CollectionContents is null))
             yield return new ValidationResult("Select a cover from the collection contents.", [nameof(CoverTmdbId)]);
         if (MediaType is not (MediaType.Movie or MediaType.TvSeries) && (IsCollection == true || CollectionContents?.Count > 0))

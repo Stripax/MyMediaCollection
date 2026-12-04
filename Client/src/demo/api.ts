@@ -1,6 +1,13 @@
 import seedCollection from './collection.json'
 import seedHistory from './version-history.json'
 import {
+  availableGroups,
+  selectGroup,
+  applyGroups,
+  DemoValidationError,
+  type DemoGroup,
+} from './groups'
+import {
   itemVersions,
   versionFormats,
   type CollectionItem,
@@ -18,12 +25,23 @@ interface VersionEntry {
 interface State {
   collection: CollectionItem[]
   history: VersionEntry[]
+  groups: DemoGroup[]
+  undo: UndoEntry[]
+}
+interface UndoEntry {
+  token: string
+  itemId: number
+  item?: CollectionItem
+  version?: CollectionVersion
+  expiresAt: number
 }
 type StoragePort = Pick<Storage, 'getItem' | 'setItem'>
 const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value))
 const initialState = (): State => ({
   collection: clone(seedCollection) as unknown as CollectionItem[],
   history: clone(seedHistory),
+  groups: [],
+  undo: [],
 })
 const json = (value: unknown, status = 200) => Response.json(value, { status })
 const normalize = (name: string) => name.normalize('NFKC').trim().replace(/\s+/g, ' ').toUpperCase()
@@ -106,7 +124,7 @@ export function createDemoApi(storage?: StoragePort) {
               typeof entry.versionNumber === 'string' && typeof entry.description === 'string',
           )
         )
-          return state
+          return { ...state, groups: state.groups ?? [], undo: state.undo ?? [] }
       }
     } catch {
       /* Corrupt or inaccessible storage starts from the sample. */
@@ -114,6 +132,7 @@ export function createDemoApi(storage?: StoragePort) {
     return clone(memory)
   }
   function save(state: State) {
+    state.undo = state.undo.filter((entry) => entry.expiresAt > Date.now())
     // A quota error must fail the operation instead of displaying a false success.
     storage?.setItem(demoStorageKey, JSON.stringify(state))
     memory = clone(state)
@@ -121,14 +140,90 @@ export function createDemoApi(storage?: StoragePort) {
   async function request(url: string, options: RequestInit = {}): Promise<Response> {
     if (options.signal?.aborted) throw new DOMException('Aborted', 'AbortError')
     const method = options.method?.toUpperCase() ?? 'GET'
-    const match = /^\/api\/(collection|version-history)(?:\/(\d+))?(?:\/versions\/(\d+))?$/.exec(
-      url,
-    )
-    if (!match) return json({ code: 'demo_unavailable' }, 501)
-    const [, resource, itemId, versionId] = match
+    const address = new URL(url, 'https://demo.invalid')
+    const path = address.pathname
     const state = read()
-    const id = Number(itemId)
     try {
+      if (method === 'GET' && path === '/api/catalog-groups')
+        return json(availableGroups(state, Number(address.searchParams.get('mediaType'))))
+      if (method === 'GET' && path === '/api/tv-franchises') return json(availableGroups(state, 2))
+      const undoMatch =
+        /^\/api\/collection\/(\d+)(\/versions)?\/(undo-delete|finalize-delete)$/.exec(path)
+      if (undoMatch && method === 'POST') {
+        const id = Number(undoMatch[1])
+        const { token } = JSON.parse(String(options.body))
+        const entry = state.undo.find(
+          (entry) =>
+            entry.token === token &&
+            entry.itemId === id &&
+            !!entry.version === !!undoMatch[2] &&
+            entry.expiresAt > Date.now(),
+        )
+        if (undoMatch[3] === 'finalize-delete') {
+          state.undo = state.undo.filter((value) => value !== entry)
+          save(state)
+          return new Response(null, { status: 204 })
+        }
+        if (!entry) return json({}, 404)
+        let restored: CollectionItem
+        if (entry.item) {
+          if (
+            state.collection.some(
+              (item) =>
+                item.id === id ||
+                (sameItem(item, entry.item!) &&
+                  itemVersions(item).some((a) =>
+                    itemVersions(entry.item!).some((b) => sameVersion(item.mediaType, a, b)),
+                  )),
+            )
+          )
+            return json({}, 409)
+          restored = entry.item
+          state.collection.push(restored)
+          state.collection.sort((a, b) => b.id - a.id)
+        } else {
+          const item = state.collection.find((item) => item.id === id)
+          if (!item || !entry.version) return json({}, 404)
+          if (
+            itemVersions(item).some((version) =>
+              sameVersion(item.mediaType, version, entry.version!),
+            )
+          )
+            return json({}, 409)
+          item.versions = [
+            ...itemVersions(item),
+            {
+              ...entry.version,
+              id: Math.max(0, ...itemVersions(item).map((version) => version.id)) + 1,
+            },
+          ]
+          restored = item
+        }
+        state.undo = state.undo.filter((value) => value !== entry)
+        save(state)
+        return json(responseItem(restored))
+      }
+      const linkMatch = /^\/api\/collection\/(\d+)\/catalog-groups$/.exec(path)
+      if (linkMatch && method === 'POST') {
+        const item = state.collection.find((item) => item.id === Number(linkMatch[1]))
+        if (!item) return json({}, 404)
+        if (![1, 3].includes(item.mediaType)) return json({}, 400)
+        const group = selectGroup(state, item.mediaType, JSON.parse(String(options.body)))
+        const existing = item.manualGroups ?? []
+        item.manualGroups = [
+          ...new Map(
+            [...existing, group].map((group) => [`${group.source}:${group.id}`, group]),
+          ).values(),
+        ]
+        if (item.manualGroups.length > 20) return json({}, 400)
+        save(state)
+        return json(responseItem(item))
+      }
+      const match =
+        /^\/api\/(collection|version-history)(?:\/(\d+))?(?:\/versions(?:\/(\d+))?)?$/.exec(path)
+      if (!match) return json({ code: 'demo_unavailable' }, 501)
+      const [, resource, itemId, versionId] = match
+      const id = Number(itemId)
       if (resource === 'version-history') {
         if (method === 'GET') return json(state.history)
         const index = state.history.findIndex((entry) => entry.id === id)
@@ -164,6 +259,14 @@ export function createDemoApi(storage?: StoragePort) {
       const existing = state.collection[index]
       if (method !== 'POST' && !existing) return json({}, 404)
       if (method === 'DELETE') {
+        let undoEntry: UndoEntry | undefined
+        if (address.searchParams.get('undo') === 'true')
+          undoEntry = {
+            token: crypto.randomUUID(),
+            itemId: id,
+            expiresAt: Date.now() + 86400000,
+            ...(versionId === undefined ? { item: clone(existing!) } : {}),
+          }
         if (versionId !== undefined && existing) {
           const versions = itemVersions(existing)
           const version = versions.find((entry) => entry.id === Number(versionId))
@@ -173,11 +276,19 @@ export function createDemoApi(storage?: StoragePort) {
           )!.deletionToken
           if (new Headers(options.headers).get('If-Match') !== `"${token}"`) return json({}, 412)
           if (versions.length === 1) return json({ code: 'collection_last_version' }, 409)
+          if (undoEntry) undoEntry.version = clone(version)
           existing.versions = versions.filter((entry) => entry.id !== version.id)
           if (version.id === 0) existing.versions[0]!.id = 0
           synchronize(existing)
         } else state.collection.splice(index, 1)
+        if (undoEntry) state.undo.push(undoEntry)
         save(state)
+        if (undoEntry)
+          return json(
+            versionId !== undefined
+              ? { item: responseItem(existing!), undoToken: undoEntry.token }
+              : { undoToken: undoEntry.token },
+          )
         return versionId !== undefined
           ? json(responseItem(existing!))
           : new Response(null, { status: 204 })
@@ -195,9 +306,43 @@ export function createDemoApi(storage?: StoragePort) {
       )
         return json({}, 400)
       const type = Number(input.mediaType)
+      if (path.endsWith('/versions') && method === 'POST') {
+        if (!existing) return json({}, 404)
+        if (type !== existing.mediaType || ![1, 2, 3].includes(type)) return json({}, 400)
+        const version = versionOf(
+          {
+            ...existing,
+            mediaFormat: type === 3 ? null : Number(input.mediaFormat),
+            platform: type === 3 ? Number(input.platform) : null,
+            store: type === 3 && !input.isPhysical ? ((input.store as number) ?? null) : null,
+            isPhysical: type === 3 ? !!input.isPhysical : null,
+            isCompleteBox: type === 2 && !existing.isCollection && !!input.isCompleteBox,
+            ownedSeasons:
+              type === 2 && !existing.isCollection
+                ? ((input.ownedSeasons as CollectionItem['ownedSeasons']) ?? [])
+                : [],
+            info: typeof input.info === 'string' ? input.info.trim() || null : null,
+          },
+          Math.max(0, ...itemVersions(existing).map((version) => version.id)) + 1,
+        )
+        if (itemVersions(existing).some((other) => sameVersion(type, other, version)))
+          return json(
+            { code: 'collection_duplicate', name: existing.name, existingItemId: id },
+            409,
+          )
+        existing.versions = [...itemVersions(existing), version]
+        save(state)
+        return json({ ...responseItem(existing), versionAdded: true }, 201)
+      }
       const item: CollectionItem = {
         ...existing,
-        id: existing?.id ?? Math.max(0, ...state.collection.map((entry) => entry.id)) + 1,
+        id:
+          existing?.id ??
+          Math.max(
+            0,
+            ...state.collection.map((entry) => entry.id),
+            ...state.undo.map((entry) => entry.itemId),
+          ) + 1,
         name: input.name.trim(),
         mediaType: type,
         mediaFormat: type === 3 ? null : Number(input.mediaFormat),
@@ -215,7 +360,7 @@ export function createDemoApi(storage?: StoragePort) {
         baseGames: type === 4 ? ((input.baseGames as CollectionItem['baseGames']) ?? []) : [],
         userId: null,
         updatedAt: existing ? new Date().toISOString() : null,
-        createdAt: existing?.createdAt ?? new Date().toISOString(),
+        createdAt: existing ? existing.createdAt : new Date().toISOString(),
       }
       if (type !== existing?.mediaType) {
         Object.assign(item, {
@@ -232,6 +377,7 @@ export function createDemoApi(storage?: StoragePort) {
       if (!existing || (item.name !== existing.name && input.nameWasEdited !== false))
         item.isNameCustom = true
       if (existing && input.nameWasEdited === false) item.name = existing.name
+      applyGroups(state, item, input)
       // Reuse exported metadata for box members, without contacting TMDB.
       item.collectionContents =
         item.isCollection && Array.isArray(input.collectionContents)
@@ -302,7 +448,8 @@ export function createDemoApi(storage?: StoragePort) {
       else state.collection[index] = item
       save(state)
       return json(responseItem(item), method === 'POST' ? 201 : 200)
-    } catch {
+    } catch (error) {
+      if (error instanceof DemoValidationError) return json({ code: 'demo_validation' }, 400)
       return json({ code: 'demo_storage_or_input_error' }, 503)
     }
   }

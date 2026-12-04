@@ -7,17 +7,64 @@ namespace MyMediaCollection.API.Data;
 
 public sealed partial class CollectionRepository
 {
-    public async Task<(CollectionItem? Item, string? Error)> DeleteVersionAsync(long itemId, long versionId,
-        string deletionToken, CancellationToken cancellationToken)
+    public async Task<CollectionItem?> AddVersionAsync(long itemId, CreateCollectionItemRequest request,
+        CancellationToken cancellationToken)
+    {
+        await using var connection = CreateConnection();
+        await connection.OpenAsync(cancellationToken);
+        using var transaction = connection.BeginTransaction(deferred: false);
+        var item = (await ReadItemsAsync(connection, cancellationToken, transaction)).FirstOrDefault(item => item.Id == itemId);
+        if (item is null) return null;
+        if (item.MediaType is not (MediaType.Movie or MediaType.TvSeries or MediaType.VideoGame) || request.MediaType != item.MediaType)
+            throw new CollectionValidationException("Select a platform or format for this item's category.");
+        var version = new CollectionVersion
+        {
+            CollectionItemId = itemId, MediaFormat = request.MediaFormat, Platform = request.Platform,
+            Store = request.IsPhysical == true ? null : request.Store,
+            IsPhysical = item.MediaType == MediaType.VideoGame ? request.IsPhysical ?? false : null,
+            IsCompleteBox = item.MediaType == MediaType.TvSeries && !item.IsCollection && request.IsCompleteBox == true,
+            Info = string.IsNullOrWhiteSpace(request.Info) ? null : request.Info.Trim()
+        };
+        version = version with { OwnedSeasons = VersionSeasons(item, request, version) };
+        if (item.Versions.Any(existing => CollectionDuplicates.SameVersion(item.MediaType, existing, version)))
+            throw new DuplicateCollectionItemException(item);
+        await connection.ExecuteAsync(new CommandDefinition(
+            """
+            INSERT INTO CollectionVersions (CollectionItemId, MediaFormat, Platform, Store, IsPhysical, IsCompleteBox, OwnedSeasonsJson, Info, CreatedAt, UpdatedAt)
+            VALUES (@CollectionItemId, @MediaFormat, @Platform, @Store, @IsPhysical, @IsCompleteBox, @OwnedSeasonsJson, @Info,
+                strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
+            UPDATE Collection SET UpdatedAt=strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE Id=@CollectionItemId;
+            """, new { version.CollectionItemId, version.MediaFormat, version.Platform, version.Store, version.IsPhysical,
+                version.IsCompleteBox, OwnedSeasonsJson = JsonSerializer.Serialize(version.OwnedSeasons), version.Info },
+            transaction, cancellationToken: cancellationToken));
+        var result = (await ReadItemsAsync(connection, cancellationToken, transaction)).Single(item => item.Id == itemId);
+        transaction.Commit();
+        return result with { VersionAdded = true };
+    }
+
+    public async Task<(CollectionItem? Item, string? Error, string? UndoToken)> DeleteVersionAsync(long itemId, long versionId,
+        string deletionToken, CancellationToken cancellationToken, bool undo = false)
     {
         await using var connection = CreateConnection();
         await connection.OpenAsync(cancellationToken);
         using var transaction = connection.BeginTransaction(deferred: false);
         var item = (await ReadItemsAsync(connection, cancellationToken, transaction)).FirstOrDefault(item => item.Id == itemId);
         var version = item?.Versions.FirstOrDefault(version => version.Id == versionId);
-        if (item is null || version is null || item.MediaType is not (MediaType.Movie or MediaType.TvSeries or MediaType.VideoGame)) return (null, null);
-        if (version.DeletionToken != deletionToken) return (null, "collection_version_changed");
-        if (item.Versions.Count <= 1) return (null, "collection_last_version");
+        if (item is null || version is null || item.MediaType is not (MediaType.Movie or MediaType.TvSeries or MediaType.VideoGame)) return (null, null, null);
+        if (version.DeletionToken != deletionToken) return (null, "collection_version_changed", null);
+        if (item.Versions.Count <= 1) return (null, "collection_last_version", null);
+        string? undoToken = null;
+        if (undo)
+        {
+            undoToken = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+            await connection.ExecuteAsync(new CommandDefinition(
+                """
+                DELETE FROM CollectionVersionUndo WHERE DeletedAt < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-1 day');
+                INSERT INTO CollectionVersionUndo (Token, CollectionItemId, VersionJson, DeletedAt)
+                VALUES (@Token, @ItemId, @VersionJson, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
+                """, new { Token = undoToken, ItemId = itemId, VersionJson = JsonSerializer.Serialize(version) }, transaction,
+                cancellationToken: cancellationToken));
+        }
 
         if (versionId == 0)
         {
@@ -46,7 +93,7 @@ public sealed partial class CollectionRepository
 
         var result = (await ReadItemsAsync(connection, cancellationToken, transaction)).Single(item => item.Id == itemId);
         transaction.Commit();
-        return (result, null);
+        return (result, null, undoToken);
     }
 
     private static async Task<IReadOnlyList<CollectionItem>> AttachVersionsAsync(SqliteConnection connection,
@@ -85,6 +132,9 @@ public sealed partial class CollectionRepository
                 TmdbMetadataId = COALESCE(TmdbMetadataId, @TmdbMetadataId),
                 IgdbMetadataId = COALESCE(IgdbMetadataId, @IgdbMetadataId)
             WHERE Id = @CollectionItemId;
+            INSERT INTO CollectionManualCatalogGroups (CollectionId,Source,GroupId,Name)
+            SELECT @CollectionItemId,Source,GroupId,Name FROM CollectionManualCatalogGroups WHERE CollectionId=@Id
+            ON CONFLICT (CollectionId,Source,GroupId) DO NOTHING;
             DELETE FROM Collection WHERE Id = @Id;
             """,
             new { CollectionItemId = existing.Id, item.Id, item.TmdbMetadataId, item.IgdbMetadataId }, transaction, cancellationToken: cancellationToken));
@@ -116,10 +166,9 @@ public sealed partial class CollectionRepository
         return merged;
     }
 
-    private static async Task SaveVersionAsync(SqliteConnection connection, SqliteTransaction transaction, CollectionItem item,
-        CreateCollectionItemRequest request, CancellationToken cancellationToken)
+    private static IReadOnlyList<OwnedSeason> VersionSeasons(CollectionItem item,
+        CreateCollectionItemRequest request, CollectionVersion existing)
     {
-        var existing = item.Versions.Single(version => version.Id == request.VersionId);
         var completeBox = request.IsCompleteBox ?? existing.IsCompleteBox;
         IReadOnlyList<OwnedSeason> seasons = request.OwnedSeasons ?? existing.OwnedSeasons;
         if (item.MediaType != MediaType.TvSeries || item.IsCollection) seasons = [];
@@ -132,6 +181,15 @@ public sealed partial class CollectionRepository
                 .Select(number => seasons.FirstOrDefault(season => season.SeasonNumber == number)
                     ?? new OwnedSeason { SeasonNumber = number, MediaFormat = request.MediaFormat!.Value }).ToArray();
         }
+        return seasons;
+    }
+
+    private static async Task SaveVersionAsync(SqliteConnection connection, SqliteTransaction transaction, CollectionItem item,
+        CreateCollectionItemRequest request, CancellationToken cancellationToken)
+    {
+        var existing = item.Versions.Single(version => version.Id == request.VersionId);
+        var completeBox = request.IsCompleteBox ?? existing.IsCompleteBox;
+        var seasons = VersionSeasons(item, request, existing);
         await connection.ExecuteAsync(new CommandDefinition(
             """
             UPDATE CollectionVersions SET MediaFormat=@MediaFormat, Platform=@Platform, Store=@Store,

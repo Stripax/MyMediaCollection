@@ -52,6 +52,11 @@ test('collection API stores and validates items in an isolated SQLite database',
   database.exec(readFileSync(new URL('../MyMediaCollection.API/Data/Migrations/013-add-media-collections.sql', import.meta.url), 'utf8'))
   database.exec(readFileSync(new URL('../MyMediaCollection.API/Data/Migrations/014-add-collection-versions.sql', import.meta.url), 'utf8'))
   database.exec(readFileSync(new URL('../MyMediaCollection.API/Data/Migrations/015-add-version-history.sql', import.meta.url), 'utf8'))
+  database.exec(readFileSync(new URL('../MyMediaCollection.API/Data/Migrations/016-add-undo-delete.sql', import.meta.url), 'utf8'))
+  database.exec(readFileSync(new URL('../MyMediaCollection.API/Data/Migrations/017-add-version-delete-undo.sql', import.meta.url), 'utf8'))
+  database.exec(readFileSync(new URL('../MyMediaCollection.API/Data/Migrations/018-add-catalog-groups.sql', import.meta.url), 'utf8'))
+  database.exec(readFileSync(new URL('../MyMediaCollection.API/Data/Migrations/019-add-tv-franchises.sql', import.meta.url), 'utf8'))
+  database.exec(readFileSync(new URL('../MyMediaCollection.API/Data/Migrations/020-add-manual-catalog-groups.sql', import.meta.url), 'utf8'))
   const bggRequests = []
   const igdbRequests = []
   const tokenRequests = []
@@ -91,9 +96,19 @@ test('collection API stores and validates items in an isolated SQLite database',
         if (body.includes('search "unauthorized"') || rejectNextToken) { rejectNextToken = false; response.writeHead(401); response.end('{}'); return; }
         if (body.includes('search "limited"')) { response.writeHead(429); response.end('{}'); return; }
         if (body.includes('search "broken"')) { response.end('{broken json'); return; }
+        const franchiseId=Number(body.match(/where franchise = (\d+) \| franchises = \((\d+)\);/)?.[1] ?? 0)
+        if (franchiseId) {
+          if (franchiseId===429) { response.writeHead(429); response.end('{}'); return; }
+          if (franchiseId===500) { response.end('{broken'); return; }
+          const offset=Number(body.match(/offset (\d+);/)?.[1] ?? 0)
+          const games=franchiseId===404?[]:Array.from({length:25},(_,index)=>({id:8100+index,name:`Franchise game ${index}`,slug:`franchise-game-${index}`,summary:`Summary ${index}`,cover:{image_id:`cover_${index}`},platforms:[{name:'Nintendo Switch'}],...(index%2?{franchises:[{id:franchiseId,name:'Galaxy'}]}:{franchise:{id:franchiseId,name:'Galaxy'}})}))
+          response.end(JSON.stringify(games.slice(offset,offset+21))); return;
+        }
         if (body.includes('where id = 404;')) { response.end('[]'); return; }
         const id = Number(body.match(/where id = (\d+);/)?.[1] ?? 1942);
         const game = {id, name: 'IGDB canonical title', slug: 'game-example', summary: 'Game overview', first_release_date: 1000000000, cover: {image_id: 'igdb_cover'}, platforms: [{id: 6, name: 'PC (Microsoft Windows)'}, {id: 167, name: 'PlayStation 5'}]};
+        if ([805,806].includes(id)) Object.assign(game,{franchise:{id:99,name:'Galaxy'},franchises:[{id:99,name:'Galaxy'},{id:101,name:'Shared universe'},{id:'invalid',name:'Ignore'}]});
+        if (id>=8100 && id<8125) game.franchises=[{id:99,name:'Galaxy'}];
         response.end(JSON.stringify(body.includes('search "paginated"') ? Array.from({length: 21}, (_, index) => ({...game, id: 1942 + index})) : [game]));
       });
       return;
@@ -103,12 +118,21 @@ test('collection API stores and validates items in an isolated SQLite database',
     if (address.searchParams.get('query') === 'unauthorized') { response.writeHead(401); response.end('{}'); return }
     if (address.searchParams.get('query') === 'limited') { response.writeHead(429); response.end('{}'); return }
     if (address.pathname.endsWith('/404')) { response.writeHead(404); response.end('{}'); return }
+    if (address.pathname.includes('/collection/')) {
+      const id=Number(address.pathname.split('/').at(-1))
+      if (id===429) { response.writeHead(429); response.end('{}'); return }
+      if (id===500) { response.end(JSON.stringify({id,parts:null})); return }
+      const title=address.searchParams.get('language')==='fi-FI'?'Elokuva':'Movie'
+      const first={id:701,title:`${title} 1`,original_title:'Movie 1',release_date:'2021-01-01',poster_path:'/first.jpg',overview:'First overview'}
+      response.end(JSON.stringify({id,parts:[{...first,id:702,title:`${title} 2`,release_date:'2024-01-01'},first,first,{...first,id:703,adult:true},{...first,id:704,title:`${title} 4`,release_date:''}]})); return
+    }
     if (address.searchParams.get('query') === 'broken') { response.end('{bad json'); return }
     const tv = address.pathname.includes('/tv')
     const localized = /\/(578|579|580)$/.test(address.pathname);
     if (address.pathname.endsWith('/580') && address.searchParams.get('language') === 'en-US') { response.writeHead(503); response.end('{}'); return; }
     const data = { id: localized ? Number(address.pathname.split('/').at(-1)) : 603, title: 'The Matrix', original_title: 'The Matrix', name: 'TV example', original_name: 'Original TV example', overview: 'TMDB overview', release_date: '1999-03-30', first_air_date: '2001-04-05', poster_path: '/matrix.jpg' }
     if (/\/(701|702|703)$/.test(address.pathname)) { data.id=Number(address.pathname.split('/').at(-1)); data.title=`Movie ${data.id}`; data.name=`Series ${data.id}`; data.poster_path=`/cover-${data.id}.jpg`; data.overview=`Overview ${data.id} ${address.searchParams.get('language')}`; }
+    if (/\/(805|806)$/.test(address.pathname)) Object.assign(data,{id:Number(address.pathname.split('/').at(-1)),title:`Group movie ${address.pathname.split('/').at(-1)}`,belongs_to_collection:{id:99,name:address.searchParams.get('language')==='fi-FI'?'Aavikkosarja':'Desert Collection'}});
     if (tv) Object.assign(data, {number_of_seasons:3,number_of_episodes:24,seasons:[{season_number:0,name:'Specials',episode_count:2},{season_number:1,name:'Season 1',episode_count:8},{season_number:2,name:'Season 2',episode_count:8},{season_number:3,name:'Season 3',episode_count:8}]});
     if (localized) { data.title = address.searchParams.get('language') === 'fi-FI' ? 'Tappajahai' : 'Jaws'; data.original_title = 'Jaws'; data.name = address.searchParams.get('language') === 'fi-FI' ? 'Fi-sarja' : 'English series'; data.original_name = 'Original series'; data.overview = address.searchParams.get('language') === 'fi-FI' ? 'Suomenkielinen yhteenveto' : 'English overview'; }
     response.end(JSON.stringify(address.pathname.includes('/search/') ? { page: 1, total_pages: 2, results: [{ ...data, ...(tv ? {} : { title: 'Matrix – hakutulos' }) }] } : data))
@@ -317,7 +341,7 @@ test('collection API stores and validates items in an isolated SQLite database',
     const row = database.prepare('SELECT * FROM Collection WHERE Id = ?').get(item.id)
     assert.ok(Number.isFinite(Date.parse(item.createdAt)))
     assert.equal(Date.parse(item.createdAt), Date.parse(row.CreatedAt))
-    assert.deepEqual({ ...row }, { Id: item.id, Name: item.name, MediaType: 2, MediaFormat: 3, Platform: null, Store: null, Info: 'Line 1\nLine 2', CreatedAt: row.CreatedAt, UpdatedAt: null, UserId: null, TmdbMetadataId: null, IgdbMetadataId: null, BggMetadataId: null, IsPhysical: null, IsNameCustom: 1, IsCompleteBox: 0, BoardGameKind: null, BaseGamesJson: null, IsCollection: 0 })
+    assert.deepEqual({ ...row }, { Id: item.id, Name: item.name, MediaType: 2, MediaFormat: 3, Platform: null, Store: null, Info: 'Line 1\nLine 2', CreatedAt: row.CreatedAt, UpdatedAt: null, UserId: null, TmdbMetadataId: null, IgdbMetadataId: null, BggMetadataId: null, IsPhysical: null, IsNameCustom: 1, IsCompleteBox: 0, BoardGameKind: null, BaseGamesJson: null, IsCollection: 0, DeletedAt: null, UndoDeleteToken: null, TvFranchiseId: null })
   })
   await t.test('supports every enum value and optional information', async () => {
     for (const mediaType of [1, 2]) {
@@ -554,7 +578,7 @@ test('collection API stores and validates items in an isolated SQLite database',
     assert.deepEqual({ ...database.prepare('SELECT * FROM Collection WHERE Id = ?').get(created.id) }, {
       Id: created.id, Name: "Muokattu O'Brien", MediaType: 2, MediaFormat: 3, Platform: null, Store: null, Info: 'Edited\nInfo',
       CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt, UserId: null,
-      TmdbMetadataId: null, IgdbMetadataId: null, BggMetadataId: null, IsPhysical: null, IsNameCustom: 1, IsCompleteBox: 0, BoardGameKind: null, BaseGamesJson: null, IsCollection: 0,
+      TmdbMetadataId: null, IgdbMetadataId: null, BggMetadataId: null, IsPhysical: null, IsNameCustom: 1, IsCompleteBox: 0, BoardGameKind: null, BaseGamesJson: null, IsCollection: 0, DeletedAt: null, UndoDeleteToken: null, TvFranchiseId: null,
     })
     assert.deepEqual(database.prepare('SELECT * FROM Collection WHERE Id != ? ORDER BY Id').all(created.id), othersBefore)
   })
@@ -846,7 +870,7 @@ test('collection API stores and validates items in an isolated SQLite database',
     assert.deepEqual(data.results[0].platforms, ['PC (Microsoft Windows)', 'PlayStation 5'])
     assert.equal(tokenRequests.length, 1)
     assert.deepEqual(tokenRequests[0], {client_id: 'test-client-id', client_secret: 'test-client-secret', grant_type: 'client_credentials'})
-    assert.equal(igdbRequests.at(-1).body, `search "${query.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"; fields name,slug,summary,first_release_date,cover.image_id,platforms.name; limit 21; offset 20;`)
+    assert.equal(igdbRequests.at(-1).body, `search "${query.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"; fields name,slug,summary,first_release_date,cover.image_id,platforms.name,franchise.id,franchise.name,franchises.id,franchises.name; limit 21; offset 20;`)
     assert.equal(igdbRequests.at(-1).clientId, 'test-client-id')
     assert.equal(igdbRequests.at(-1).authorization, 'Bearer igdb-test-token-1')
     const next = await (await fetch(`${endpoint}?query=paginated`)).json()
@@ -1180,6 +1204,22 @@ test('collection API stores and validates items in an isolated SQLite database',
     }
     for (const id of new Set(ids)) assert.equal((await fetch(`${url}/${id}`,{method:'DELETE'})).status,204)
   })
+  await t.test('stores Nintendo eShop purchases for Nintendo platforms on creation and editing', async () => {
+    for (const platform of [17,18,22,25]) {
+      const body={name:`Nintendo eShop purchase ${platform}`,mediaType:3,platform,store:11,isPhysical:false}
+      const response=await post(body)
+      assert.equal(response.status,201)
+      const item=await response.json()
+      assert.equal(item.store,11)
+      assert.equal(item.platform,platform)
+      const edited=await fetch(`${url}/${item.id}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({...body,info:'Purchased from Nintendo eShop'})})
+      assert.equal(edited.status,200)
+      assert.equal((await edited.json()).store,11)
+      assert.equal(database.prepare('SELECT Store FROM Collection WHERE Id=?').get(item.id).Store,11)
+      await fetch(`${url}/${item.id}`,{method:'DELETE'})
+    }
+  })
+
   await t.test('merges game platforms and rejects the same platform regardless of store or copy type', async () => {
     const count = database.prepare('SELECT COUNT(*) AS count FROM Collection').get().count
     const bodies = [
@@ -1303,6 +1343,64 @@ test('collection API stores and validates items in an isolated SQLite database',
     for(const id of [first,historical,historical2]) assert.equal((await fetch(`${url}/${id}`,{method:'DELETE'})).status,204)
   })
 
+  await t.test('adds platforms and formats directly to an existing item without changing shared or original data', async () => {
+    for (const original of [
+      {name:'Editor version movie',mediaType:1,mediaFormat:2,info:'Original notes'},
+      {name:'Editor version game',mediaType:3,platform:4,isPhysical:true,info:'Original notes'},
+    ]) {
+      const item=await (await post(original)).json()
+      const count=database.prepare('SELECT COUNT(*) AS count FROM Collection').get().count
+      const fields=original.mediaType===3 ? {platform:9,store:10,isPhysical:false} : {mediaFormat:3}
+      const add=body=>fetch(`${url}/${item.id}/versions`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:'Must not rename',mediaType:original.mediaType,...body})})
+      const response=await add({...fields,info:'New copy notes'})
+      assert.equal(response.status,201)
+      const saved=await response.json()
+      assert.equal(saved.id,item.id)
+      assert.equal(saved.versionAdded,true)
+      assert.equal(saved.name,item.name)
+      assert.equal(saved.info,item.info)
+      assert.deepEqual({...saved.versions[0],updatedAt:null},{...item.versions[0],updatedAt:null})
+      assert.equal(saved.versions[1].info,'New copy notes')
+      assert.equal(database.prepare('SELECT COUNT(*) AS count FROM Collection').get().count,count)
+      assert.equal((await add(fields)).status,409)
+      const duplicate=await add(original)
+      assert.equal(duplicate.status,409)
+      assert.equal((await duplicate.json()).existingItemId,item.id)
+      assert.equal((await add({mediaType:4,mediaFormat:4})).status,400)
+      const persisted=(await (await fetch(url)).json()).find(entry=>entry.id===item.id)
+      assert.deepEqual(persisted.versions,saved.versions)
+      // The original add-item workflow still merges another version into the same row.
+      const merged=await post({...original,...(original.mediaType===3 ? {platform:1} : {mediaFormat:1})})
+      assert.equal(merged.status,201)
+      assert.equal((await merged.json()).id,item.id)
+      assert.equal((await fetch(`${url}/${item.id}`,{method:'DELETE'})).status,204)
+    }
+    assert.equal((await fetch(`${url}/9223372036854775807/versions`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:'Missing',mediaType:1,mediaFormat:1})})).status,404)
+  })
+
+  await t.test('adds TV ownership directly, preserves TMDB details and rolls back failed inserts', async () => {
+    const response=await fetch(url.replace('/collection','/tmdb/import'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tmdbId:703,language:'fi-FI',item:{name:'Editor TV formats',mediaType:2,mediaFormat:2,ownedSeasons:[{seasonNumber:1,mediaFormat:2}]}})})
+    assert.equal(response.status,201)
+    const item=await response.json()
+    const add=fields=>fetch(`${url}/${item.id}/versions`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:'Do not overwrite',mediaType:2,mediaFormat:3,isCompleteBox:true,...fields})})
+    database.exec("CREATE TRIGGER RejectVersion BEFORE INSERT ON CollectionVersions BEGIN SELECT RAISE(ABORT,'test failure'); END;")
+    assert.equal((await add({})).status,503)
+    database.exec('DROP TRIGGER RejectVersion')
+    const failed=(await (await fetch(url)).json()).find(entry=>entry.id===item.id)
+    assert.deepEqual(failed,item)
+    assert.equal((await add({ownedSeasons:[{seasonNumber:2,mediaFormat:2}],isCompleteBox:false})).status,409)
+    const added=await add({})
+    assert.equal(added.status,201)
+    const saved=await added.json()
+    assert.deepEqual(saved.sourceMetadata,item.sourceMetadata)
+    assert.equal(saved.tmdbId,item.tmdbId)
+    assert.deepEqual({...saved.versions[0],updatedAt:null},{...item.versions[0],updatedAt:null})
+    assert.equal(saved.versions[1].isCompleteBox,true)
+    assert.ok(saved.versions[1].ownedSeasons.length>0)
+    assert.ok(saved.versions[1].ownedSeasons.every(season=>season.mediaFormat===3))
+    assert.equal((await fetch(`${url}/${item.id}`,{method:'DELETE'})).status,204)
+  })
+
   await t.test('deletes individual game platforms, promotes the original and protects the last version and stale requests', async () => {
     let item
     for(const fields of [{platform:4,isPhysical:true,info:'Xbox notes'},
@@ -1378,6 +1476,365 @@ test('collection API stores and validates items in an isolated SQLite database',
     assert.equal(saved.versions.length,1)
     assert.equal(database.prepare('SELECT COUNT(*) AS count FROM CollectionVersions WHERE CollectionItemId=?').get(saved.id).count,0)
     assert.equal((await fetch(`${url}/${saved.id}`,{method:'DELETE'})).status,204)
+  })
+
+  await t.test('undoes deletion with the original ID, all platforms and exact ownership data', async () => {
+    const body={name:'Undo game deletion',mediaType:3,platform:4,isPhysical:true,info:'Xbox notes'}
+    const item=await (await post(body)).json()
+    const before=await (await post({...body,platform:9,isPhysical:false,store:10,info:'PS notes'})).json()
+    const {versionAdded,...persisted}=before
+    const remove=()=>fetch(`${url}/${item.id}?undo=true`,{method:'DELETE'})
+    const tokenBody=token=>({method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token})})
+    const response=await remove()
+    assert.equal(response.status,200)
+    const {undoToken}=await response.json()
+    assert.match(undoToken,/^[A-F0-9]{64}$/)
+    assert.equal((await (await fetch(url)).json()).some(entry=>entry.id===item.id),false)
+    assert.equal((await remove()).status,404)
+    assert.equal((await fetch(`${url}/${item.id}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})).status,404)
+    assert.equal((await fetch(`${url}/${item.id}/undo-delete`,tokenBody('0'.repeat(64)))).status,404)
+    const restored=await fetch(`${url}/${item.id}/undo-delete`,tokenBody(undoToken))
+    assert.equal(restored.status,200)
+    assert.deepEqual(await restored.json(),persisted)
+    assert.equal((await fetch(`${url}/${item.id}/undo-delete`,tokenBody(undoToken))).status,404)
+    // A delayed finalization cannot delete a restored item or a later deletion.
+    assert.equal((await fetch(`${url}/${item.id}/finalize-delete`,tokenBody(undoToken))).status,204)
+    const second=await (await remove()).json()
+    assert.notEqual(second.undoToken,undoToken)
+    await fetch(`${url}/${item.id}/finalize-delete`,tokenBody(undoToken))
+    assert.equal((await fetch(`${url}/${item.id}/undo-delete`,tokenBody(second.undoToken))).status,200)
+    assert.equal((await fetch(`${url}/${item.id}`,{method:'DELETE'})).status,204)
+  })
+
+  await t.test('restores TMDB metadata, covers and TV seasons and finally deletes dependent rows when dismissed', async () => {
+    const response=await fetch(url.replace('/collection','/tmdb/import'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tmdbId:703,language:'fi-FI',item:{name:'Undo TV',mediaType:2,mediaFormat:2,ownedSeasons:[{seasonNumber:1,mediaFormat:2}]}})})
+    assert.equal(response.status,201)
+    const before=await response.json()
+    const remove=async()=>await (await fetch(`${url}/${before.id}?undo=true`,{method:'DELETE'})).json()
+    const action=(path,token)=>fetch(`${url}/${before.id}/${path}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token})})
+    const {undoToken}=await remove()
+    const restored=await action('undo-delete',undoToken)
+    assert.equal(restored.status,200)
+    assert.deepEqual(await restored.json(),before)
+    const second=await remove()
+    assert.equal((await action('finalize-delete',second.undoToken)).status,204)
+    assert.equal(database.prepare('SELECT COUNT(*) AS count FROM Collection WHERE Id=?').get(before.id).count,0)
+    assert.equal(database.prepare('SELECT COUNT(*) AS count FROM CollectionSeasons WHERE CollectionItemId=?').get(before.id).count,0)
+    assert.equal((await action('undo-delete',second.undoToken)).status,404)
+  })
+
+  await t.test('rejects restoration conflicts atomically and expires abandoned undo tokens', async () => {
+    const body={name:'Undo conflict test',mediaType:1,mediaFormat:2}
+    const item=await (await post(body)).json()
+    const remove=id=>fetch(`${url}/${id}?undo=true`,{method:'DELETE'})
+    const {undoToken}=await (await remove(item.id)).json()
+    const replacement=await (await post(body)).json()
+    const restore=()=>fetch(`${url}/${item.id}/undo-delete`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:undoToken})})
+    const conflict=await restore()
+    assert.equal(conflict.status,409)
+    assert.equal((await conflict.json()).existingItemId,replacement.id)
+    assert.ok(database.prepare('SELECT DeletedAt FROM Collection WHERE Id=?').get(item.id).DeletedAt)
+    await fetch(`${url}/${replacement.id}`,{method:'DELETE'})
+    assert.equal((await restore()).status,200)
+    const expired=await (await remove(item.id)).json()
+    database.prepare("UPDATE Collection SET DeletedAt='2000-01-01T00:00:00.000Z' WHERE Id=?").run(item.id)
+    const expiry=await fetch(`${url}/${item.id}/undo-delete`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:expired.undoToken})})
+    assert.equal(expiry.status,404)
+    const next=await (await post({...body,name:'Cleanup trigger'})).json()
+    await remove(next.id)
+    assert.equal(database.prepare('SELECT COUNT(*) AS count FROM Collection WHERE Id=?').get(item.id).count,0)
+    database.prepare('DELETE FROM Collection WHERE Id=?').run(next.id)
+  })
+
+  await t.test('undoes multiple platform removals without reverting primary promotions or later edits', async () => {
+    const body={name:'Undo platform removals',mediaType:3,platform:4,isPhysical:true,info:'Xbox notes'}
+    const first=await (await post(body)).json()
+    await post({...body,platform:9,isPhysical:false,store:10,info:'PS notes'})
+    const before=await (await post({...body,platform:1,info:'Old Xbox notes'})).json()
+    const remove=version=>fetch(`${url}/${first.id}/versions/${version.id}?undo=true`,{method:'DELETE',headers:{'If-Match':`"${version.deletionToken}"`}})
+    const action=(path,token,id=first.id)=>fetch(`${url}/${id}/versions/${path}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token})})
+    const primary=before.versions.find(version=>version.platform===4)
+    const oldXbox=before.versions.find(version=>version.platform===1)
+    const a=await (await remove(primary)).json()
+    const b=await (await remove(oldXbox)).json()
+    assert.equal(b.item.versions.length,1)
+    const edited=await fetch(`${url}/${first.id}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({...body,name:'Renamed after removal',platform:9,isPhysical:false,store:10,info:'Updated PS notes'})})
+    assert.equal(edited.status,200)
+    assert.equal((await action('undo-delete',a.undoToken,9223372036854775806n.toString())).status,404)
+    assert.equal((await action('undo-delete',b.undoToken)).status,200)
+    const restored=await action('undo-delete',a.undoToken)
+    assert.equal(restored.status,200)
+    const saved=await restored.json()
+    assert.equal(saved.id,first.id)
+    assert.equal(saved.name,'Renamed after removal')
+    assert.equal(saved.platform,9)
+    assert.equal(saved.info,'Updated PS notes')
+    for (const original of [primary,oldXbox]) {
+      const version=saved.versions.find(entry=>entry.platform===original.platform)
+      for (const key of ['mediaFormat','platform','store','isPhysical','isCompleteBox','ownedSeasons','info','createdAt','updatedAt'])
+        assert.deepEqual(version[key],original[key],key)
+    }
+    assert.equal((await action('undo-delete',a.undoToken)).status,404)
+    await action('finalize-delete',a.undoToken)
+    assert.equal(database.prepare('SELECT COUNT(*) AS count FROM CollectionVersionUndo WHERE CollectionItemId=?').get(first.id).count,0)
+    await fetch(`${url}/${first.id}`,{method:'DELETE'})
+  })
+
+  await t.test('restores TV version seasons and metadata atomically after a failed undo', async () => {
+    const response=await fetch(url.replace('/collection','/tmdb/import'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tmdbId:703,language:'fi-FI',item:{name:'Undo TV format',mediaType:2,mediaFormat:2,ownedSeasons:[{seasonNumber:1,mediaFormat:2},{seasonNumber:2,mediaFormat:2}],info:'Blu-ray notes'}})})
+    const first=await response.json()
+    const added=await fetch(`${url}/${first.id}/versions`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:first.name,mediaType:2,mediaFormat:3,isCompleteBox:true})})
+    assert.equal(added.status,201)
+    const before=await added.json()
+    const original=before.versions[0]
+    const removed=await fetch(`${url}/${first.id}/versions/0?undo=true`,{method:'DELETE',headers:{'If-Match':`"${original.deletionToken}"`}})
+    const {item,undoToken}=await removed.json()
+    const restore=()=>fetch(`${url}/${first.id}/versions/undo-delete`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:undoToken})})
+    database.exec("CREATE TRIGGER RejectVersionRestore BEFORE INSERT ON CollectionVersions BEGIN SELECT RAISE(ABORT,'test failure'); END;")
+    assert.equal((await restore()).status,503)
+    database.exec('DROP TRIGGER RejectVersionRestore')
+    const failed=(await (await fetch(url)).json()).find(entry=>entry.id===first.id)
+    assert.deepEqual(failed,item)
+    const restored=await restore()
+    assert.equal(restored.status,200)
+    const saved=await restored.json()
+    assert.deepEqual(saved.sourceMetadata,before.sourceMetadata)
+    assert.equal(saved.tmdbId,before.tmdbId)
+    const version=saved.versions.find(entry=>entry.mediaFormat===2)
+    assert.deepEqual(version.ownedSeasons,original.ownedSeasons)
+    assert.equal(version.info,original.info)
+    assert.equal(saved.versions[0].isCompleteBox,true)
+    await fetch(`${url}/${first.id}`,{method:'DELETE'})
+  })
+
+  await t.test('protects version undo tokens against conflicts, stale finalization and expiry', async () => {
+    const body={name:'Version undo conflicts',mediaType:1,mediaFormat:2}
+    const first=await (await post(body)).json()
+    const before=await (await post({...body,mediaFormat:3})).json()
+    const original=before.versions.find(version=>version.mediaFormat===3)
+    const remove=version=>fetch(`${url}/${first.id}/versions/${version.id}?undo=true`,{method:'DELETE',headers:{'If-Match':`"${version.deletionToken}"`}})
+    const action=(path,token)=>fetch(`${url}/${first.id}/versions/${path}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token})})
+    const {undoToken}=await (await remove(original)).json()
+    const replacement=await (await post({...body,mediaFormat:3})).json()
+    assert.equal((await action('undo-delete',undoToken)).status,409)
+    const current=replacement.versions.find(version=>version.mediaFormat===3)
+    await fetch(`${url}/${first.id}/versions/${current.id}`,{method:'DELETE',headers:{'If-Match':`"${current.deletionToken}"`}})
+    const restored=await (await action('undo-delete',undoToken)).json()
+    const token2=(await (await remove(restored.versions.find(version=>version.mediaFormat===3))).json()).undoToken
+    await action('finalize-delete',undoToken)
+    assert.equal((await action('undo-delete',token2)).status,200)
+    const latest=(await (await fetch(url)).json()).find(entry=>entry.id===first.id)
+    const token3=(await (await remove(latest.versions.find(version=>version.mediaFormat===3))).json()).undoToken
+    database.prepare("UPDATE CollectionVersionUndo SET DeletedAt='2000-01-01T00:00:00.000Z' WHERE Token=?").run(token3)
+    assert.equal((await action('undo-delete',token3)).status,404)
+    await action('finalize-delete',token3)
+    assert.equal((await action('undo-delete',token3)).status,404)
+    await fetch(`${url}/${first.id}`,{method:'DELETE'})
+    assert.equal(database.prepare('SELECT COUNT(*) AS count FROM CollectionVersionUndo WHERE CollectionItemId=?').get(first.id).count,0)
+  })
+
+  await t.test('caches TMDB movie series and IGDB franchises, including legacy imports and empty memberships', async () => {
+    const saved=[]
+    for (const id of [805,806]) {
+      const response=await fetch(url.replace('/collection','/tmdb/import'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tmdbId:id,language:'fi-FI',item:{name:`Owned movie ${id}`,mediaType:1,mediaFormat:2}})})
+      assert.equal(response.status,201)
+      const item=await response.json()
+      assert.deepEqual(item.sourceMetadata.groups,[{source:'TMDB',id:99,name:'Desert Collection'}])
+      saved.push(item)
+      const game=await fetch(url.replace('/collection','/igdb/import'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({igdbId:id,item:{name:`Owned game ${id}`,mediaType:3,platform:18,store:11}})})
+      assert.equal(game.status,201)
+      const imported=await game.json()
+      assert.deepEqual(imported.sourceMetadata.groups,[{source:'IGDB',id:99,name:'Galaxy'},{source:'IGDB',id:101,name:'Shared universe'}])
+      saved.push(imported)
+    }
+    // Simulate pre-feature cached provider metadata; backfill does not change item names or ownership.
+    database.prepare('DELETE FROM CatalogGroups WHERE ExternalId IN (805,806)').run()
+    const oldNames=saved.map(item=>item.name)
+    const refreshed=await (await fetch(url)).json()
+    assert.deepEqual(saved.map(item=>refreshed.find(entry=>entry.id===item.id).name),oldNames)
+    for (const item of saved) {
+      const actual=refreshed.find(entry=>entry.id===item.id)
+      assert.deepEqual(actual.sourceMetadata.groups,item.sourceMetadata.groups)
+      assert.deepEqual(actual.versions,item.versions)
+    }
+    const requests=tmdbRequests.length+igdbRequests.length
+    await fetch(url)
+    assert.equal(tmdbRequests.length+igdbRequests.length,requests)
+    for (const item of saved) await fetch(`${url}/${item.id}`,{method:'DELETE'})
+  })
+
+  await t.test('pages through IGDB franchise games with both membership fields without importing them', async () => {
+    const endpoint=url.replace('/collection','/igdb/franchises')
+    const before=database.prepare('SELECT COUNT(*) AS count FROM Collection').get().count
+    const first=await fetch(`${endpoint}/99/games`)
+    assert.equal(first.status,200)
+    const firstPage=await first.json()
+    assert.equal(firstPage.page,1)
+    assert.equal(firstPage.hasNextPage,true)
+    assert.equal(firstPage.results.length,20)
+    assert.equal(firstPage.results[0].igdbId,8100)
+    assert.equal(firstPage.results[0].coverImageId,'cover_0')
+    assert.deepEqual(firstPage.results[0].platforms,['Nintendo Switch'])
+    assert.deepEqual(firstPage.results[0].groups,[{source:'IGDB',id:99,name:'Galaxy'}])
+    assert.deepEqual(firstPage.results[1].groups,firstPage.results[0].groups)
+    assert.match(igdbRequests.at(-1).body,/where franchise = 99 \| franchises = \(99\); sort id asc; limit 21; offset 0;/)
+    const second=await (await fetch(`${endpoint}/99/games?page=2`)).json()
+    assert.equal(second.page,2)
+    assert.equal(second.hasNextPage,false)
+    assert.deepEqual(second.results.map(game=>game.igdbId),[8120,8121,8122,8123,8124])
+    assert.match(igdbRequests.at(-1).body,/offset 20;/)
+    assert.deepEqual(await (await fetch(`${endpoint}/404/games`)).json(),{page:1,hasNextPage:false,results:[]})
+    for (const [id,status,code] of [[429,429,'igdb_rate_limited'],[500,502,'igdb_unavailable']]) {
+      const response=await fetch(`${endpoint}/${id}/games`)
+      assert.equal(response.status,status)
+      assert.equal((await response.json()).code,code)
+    }
+    for (const path of ['0/games','-1/games','99/games?page=0','99/games?page=501'])
+      assert.equal((await fetch(`${endpoint}/${path}`)).status,400)
+    assert.equal(database.prepare('SELECT COUNT(*) AS count FROM Collection').get().count,before)
+    const imported=await fetch(url.replace('/collection','/igdb/import'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({igdbId:firstPage.results[0].igdbId,item:{name:'Franchise imported game',mediaType:3,platform:18,isPhysical:true}})})
+    assert.equal(imported.status,201)
+    const saved=await imported.json()
+    assert.equal(saved.igdbId,8100)
+    assert.deepEqual(saved.sourceMetadata.groups,[{source:'IGDB',id:99,name:'Galaxy'}])
+    const listed=(await (await fetch(url)).json()).find(item=>item.id===saved.id)
+    assert.deepEqual(listed.sourceMetadata.groups,saved.sourceMetadata.groups)
+    assert.equal((await fetch(`${url}/${saved.id}`,{method:'DELETE'})).status,204)
+  })
+
+  await t.test('lists all TMDB series movies without storing them, with language, ordering and controlled errors', async () => {
+    const endpoint=url.replace('/collection','/tmdb/collections')
+    const before=database.prepare('SELECT COUNT(*) AS count FROM Collection').get().count
+    for (const language of ['fi-FI','en-US']) {
+      const response=await fetch(`${endpoint}/99/movies?language=${language}`)
+      assert.equal(response.status,200)
+      const movies=await response.json()
+      assert.deepEqual(movies.map(movie=>movie.tmdbId),[701,702,704])
+      assert.equal(movies[0].title,language==='fi-FI'?'Elokuva 1':'Movie 1')
+      assert.equal(movies[0].mediaType,1)
+      assert.equal(movies[0].language,language)
+      assert.equal(movies[0].posterPath,'/first.jpg')
+      assert.equal(tmdbRequests.at(-1).path,'/3/collection/99')
+      assert.equal(tmdbRequests.at(-1).query.language,language)
+    }
+    for (const [id,status,code] of [[404,404,'tmdb_not_found'],[429,429,'tmdb_rate_limited'],[500,502,'tmdb_unavailable']]) {
+      const response=await fetch(`${endpoint}/${id}/movies`)
+      assert.equal(response.status,status)
+      assert.equal((await response.json()).code,code)
+    }
+    for (const path of ['0/movies','99/movies?language=invalid'])
+      assert.equal((await fetch(`${endpoint}/${path}`)).status,400)
+    assert.equal(database.prepare('SELECT COUNT(*) AS count FROM Collection').get().count,before)
+  })
+
+  await t.test('creates manual franchises and links missing provider memberships without changing source metadata', async () => {
+    // Load the selector before any local groups/links exist (empty SQLite readers).
+    const emptyManualList=await fetch(url.replace('/collection','/catalog-groups')+'?mediaType=3')
+    assert.equal(emptyManualList.status,200)
+    assert.ok(Array.isArray(await emptyManualList.json()))
+    const body={name:'Deus Ex manual membership',mediaType:3,platform:18,isPhysical:true,manualGroups:[{name:'  Deus   Ex  '}]}
+    const created=await post(body)
+    assert.equal(created.status,201)
+    const game=await created.json()
+    assert.deepEqual(game.manualGroups,[{source:'LOCAL',id:game.manualGroups[0].id,name:'Deus Ex'}])
+    const reused=await (await post({...body,name:'Deus Ex second title',manualGroups:[{name:'deus ex'}]})).json()
+    assert.deepEqual(reused.manualGroups,game.manualGroups)
+    const available=await fetch(url.replace('/collection','/catalog-groups')+'?mediaType=3')
+    assert.equal(available.status,200)
+    assert.ok((await available.json()).some(group=>group.source==='LOCAL'&&group.id===game.manualGroups[0].id))
+    const imported=await fetch(url.replace('/collection','/igdb/import'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({igdbId:8200,item:{name:'Missing IGDB franchise',mediaType:3,platform:18,isPhysical:true,manualGroups:[game.manualGroups[0]]}})})
+    assert.equal(imported.status,201)
+    const missing=await imported.json()
+    assert.deepEqual(missing.manualGroups,game.manualGroups)
+    assert.deepEqual(missing.sourceMetadata.groups,[])
+    const known=(await (await fetch(url.replace('/collection','/catalog-groups')+'?mediaType=3')).json()).find(group=>group.source==='IGDB'&&group.id===99)
+    assert.ok(known)
+    const linked=await fetch(`${url}/${missing.id}/catalog-groups`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(known)})
+    assert.equal(linked.status,200)
+    assert.equal((await linked.json()).manualGroups.length,2)
+    const merged=await (await post({...body,platform:9,manualGroups:[known]})).json()
+    assert.equal(merged.id,game.id)
+    assert.equal(merged.manualGroups.length,2)
+    const edited=await fetch(`${url}/${game.id}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({...body,manualGroups:[]})})
+    assert.equal(edited.status,200)
+    assert.equal((await edited.json()).manualGroups,undefined)
+    const undo=await (await fetch(`${url}/${missing.id}?undo=true`,{method:'DELETE'})).json()
+    const restored=await fetch(`${url}/${missing.id}/undo-delete`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:undo.undoToken})})
+    assert.equal((await restored.json()).manualGroups.length,2)
+    for(const id of [game.id,reused.id,missing.id])await fetch(`${url}/${id}`,{method:'DELETE'})
+    assert.equal(database.prepare('SELECT COUNT(*) AS count FROM CollectionManualCatalogGroups WHERE CollectionId=?').get(missing.id).count,0)
+  })
+
+  await t.test('validates manual group categories and rolls back a new group when saving fails', async () => {
+    const count=()=>database.prepare('SELECT COUNT(*) AS count FROM LocalCatalogGroups').get().count
+    const before=count()
+    const game={name:'Group validation game',mediaType:3,platform:18,isPhysical:true}
+    const item=await (await post(game)).json()
+    for (const manualGroups of [[{name:' '}],[{name:'x'.repeat(201)}],[null],[{source:'IGDB',id:999999}],[{source:'TV',id:1}]])
+      assert.equal((await post({...game,name:'Invalid group choice',manualGroups})).status,400)
+    assert.equal((await post({name:'Board game invalid group',mediaType:4,mediaFormat:4,manualGroups:[{name:'No'}]})).status,400)
+    assert.equal((await fetch(`${url}/${item.id}/catalog-groups`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({source:'TMDB',id:99})})).status,400)
+    const failed=await post({...game,manualGroups:[{name:'Must not persist'}]})
+    assert.equal(failed.status,409)
+    assert.equal(count(),before)
+    const movie=await (await post({name:'Local movie series',mediaType:1,mediaFormat:2,manualGroups:[{name:'Deus Ex'}]})).json()
+    const gameGroup=(await (await fetch(url.replace('/collection','/catalog-groups')+'?mediaType=3')).json()).find(group=>group.source==='LOCAL'&&group.name==='Deus Ex')
+    assert.notEqual(movie.manualGroups[0].id,gameGroup.id)
+    assert.equal((await fetch(`${url}/${item.id}/catalog-groups`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(movie.manualGroups[0])})).status,400)
+    for (const id of [item.id,movie.id])await fetch(`${url}/${id}`,{method:'DELETE'})
+  })
+
+  await t.test('creates and reuses TV franchises, changes membership, and retains it through version and undo workflows', async () => {
+    // Load the empty selector first: Dapper must not cache a blob type for Source.
+    const listUrl=url.replace('/collection','/tv-franchises')
+    const empty=await fetch(listUrl)
+    assert.equal(empty.status,200)
+    assert.deepEqual(await empty.json(),[])
+    const body={name:'TV franchise SG-1',mediaType:2,mediaFormat:2,tvFranchise:{name:'  Stargate  '}}
+    const firstResponse=await post(body)
+    assert.equal(firstResponse.status,201)
+    const first=await firstResponse.json()
+    assert.deepEqual(first.tvFranchise,{source:'TV',id:first.tvFranchise.id,name:'Stargate'})
+    const second=await (await post({...body,name:'TV franchise Atlantis',tvFranchise:{name:'stargate'}})).json()
+    assert.deepEqual(second.tvFranchise,first.tvFranchise)
+    const populated=await fetch(listUrl)
+    assert.equal(populated.status,200)
+    assert.deepEqual(await populated.json(),[first.tvFranchise])
+    const edit=selection=>fetch(`${url}/${second.id}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({...body,name:second.name,tvFranchise:selection})})
+    const other=await (await edit({name:'Other TV universe'})).json()
+    assert.notEqual(other.tvFranchise.id,first.tvFranchise.id)
+    assert.equal((await (await edit({})).json()).tvFranchise,undefined)
+    assert.deepEqual((await (await edit({id:first.tvFranchise.id})).json()).tvFranchise,first.tvFranchise)
+    const preserve=await fetch(`${url}/${second.id}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:second.name,mediaType:2,mediaFormat:2,info:'Preserve membership'})})
+    assert.deepEqual((await preserve.json()).tvFranchise,first.tvFranchise)
+    const merged=await (await post({...body,mediaFormat:3,tvFranchise:{}})).json()
+    assert.equal(merged.id,first.id)
+    assert.deepEqual(merged.tvFranchise,first.tvFranchise)
+    const imported=await fetch(url.replace('/collection','/tmdb/import'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tmdbId:703,language:'fi-FI',item:{name:'Franchise imported TV',mediaType:2,mediaFormat:1,tvFranchise:{id:first.tvFranchise.id}}})})
+    assert.equal(imported.status,201)
+    const tv=await imported.json()
+    assert.deepEqual(tv.tvFranchise,first.tvFranchise)
+    assert.equal(tv.sourceMetadata.source,'TMDB')
+    const {undoToken}=await (await fetch(`${url}/${tv.id}?undo=true`,{method:'DELETE'})).json()
+    const restored=await fetch(`${url}/${tv.id}/undo-delete`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:undoToken})})
+    assert.deepEqual((await restored.json()).tvFranchise,first.tvFranchise)
+    for (const id of [first.id,second.id,tv.id]) await fetch(`${url}/${id}`,{method:'DELETE'})
+  })
+
+  await t.test('validates TV franchise selections and rolls new franchises back when item saving fails', async () => {
+    const count=database.prepare('SELECT COUNT(*) AS count FROM TvFranchises').get().count
+    for (const tvFranchise of [{id:999999},{id:0},{name:' '},{name:'x'.repeat(201)},{id:1,name:'Both'}])
+      assert.equal((await post({name:'Invalid TV group',mediaType:2,mediaFormat:2,tvFranchise})).status,400)
+    assert.equal((await post({name:'Movie cannot use TV group',mediaType:1,mediaFormat:2,tvFranchise:{name:'Invalid group'}})).status,400)
+    assert.equal(database.prepare('SELECT COUNT(*) AS count FROM TvFranchises').get().count,count)
+    const item=await (await post({name:'TV rollback group',mediaType:2,mediaFormat:2})).json()
+    await post({name:item.name,mediaType:2,mediaFormat:3})
+    const before=(await (await fetch(url)).json()).find(entry=>entry.id===item.id)
+    const failed=await fetch(`${url}/${item.id}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:item.name,mediaType:2,mediaFormat:3,tvFranchise:{name:'Must roll back'}})})
+    assert.equal(failed.status,409)
+    assert.equal(database.prepare('SELECT COUNT(*) AS count FROM TvFranchises').get().count,count)
+    assert.deepEqual((await (await fetch(url)).json()).find(entry=>entry.id===item.id),before)
+    await fetch(`${url}/${item.id}`,{method:'DELETE'})
   })
 
   await t.test('stores version history with server timestamps and reserved user IDs, newest additions first', async () => {

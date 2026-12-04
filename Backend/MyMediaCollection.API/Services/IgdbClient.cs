@@ -9,7 +9,7 @@ namespace MyMediaCollection.API.Services;
 
 public sealed class IgdbClient(HttpClient http, IgdbAccess access, IConfiguration configuration)
 {
-    private const string Fields = "fields name,slug,summary,first_release_date,cover.image_id,platforms.name;";
+    private const string Fields = "fields name,slug,summary,first_release_date,cover.image_id,platforms.name,franchise.id,franchise.name,franchises.id,franchises.name;";
     private const int PageSize = 20;
 
     public async Task<IgdbSearchPage> SearchAsync(string query, int page, CancellationToken cancellationToken)
@@ -28,6 +28,15 @@ public sealed class IgdbClient(HttpClient http, IgdbAccess access, IConfiguratio
         var item = Map(document.RootElement[0]);
         if (item.IgdbId != id) throw new IgdbException("igdb_unavailable");
         return item;
+    }
+
+    public async Task<IgdbSearchPage> FranchiseGamesAsync(int franchiseId, int page, CancellationToken cancellationToken)
+    {
+        // Include both primary and additional memberships. IDs/page are validated
+        // integers; no browser-supplied APICalypse syntax is accepted.
+        using var document = await QueryAsync($"{Fields} where franchise = {franchiseId} | franchises = ({franchiseId}); sort id asc; limit {PageSize + 1}; offset {(page - 1) * PageSize};", cancellationToken);
+        var rows = document.RootElement.EnumerateArray().ToList();
+        return new(page, page < 500 && rows.Count > PageSize, rows.Take(PageSize).Select(Map).ToArray());
     }
 
     private async Task<JsonDocument> QueryAsync(string query, CancellationToken cancellationToken)
@@ -74,11 +83,28 @@ public sealed class IgdbClient(HttpClient http, IgdbAccess access, IConfiguratio
             releaseDate = DateTimeOffset.FromUnixTimeSeconds(timestamp).ToString("yyyy-MM-dd");
         return new()
         {
+            Groups = ReadFranchises(item),
             IgdbId = id, Title = Text(item, "name"), Overview = Text(item, "summary"), ReleaseDate = releaseDate,
             CoverImageId = Regex.IsMatch(cover, "^[A-Za-z0-9_-]+$") ? cover : null,
             SourceUrl = Regex.IsMatch(slug, "^[A-Za-z0-9-]+$") ? $"https://www.igdb.com/games/{slug}" : null,
             Platforms = item.TryGetProperty("platforms", out var platforms) && platforms.ValueKind == JsonValueKind.Array
                 ? platforms.EnumerateArray().Where(p => p.ValueKind == JsonValueKind.Object).Select(p => Text(p, "name")).Where(n => n.Length > 0).ToList() : []
         };
+    }
+
+    private static IReadOnlyList<CatalogGroup> ReadFranchises(JsonElement item)
+    {
+        var groups = new List<CatalogGroup>();
+        void Add(JsonElement group)
+        {
+            if (group.ValueKind == JsonValueKind.Object && group.TryGetProperty("id", out var identifier) &&
+                identifier.ValueKind == JsonValueKind.Number && identifier.TryGetInt64(out var id) && id > 0 && group.TryGetProperty("name", out var name) &&
+                name.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(name.GetString()))
+                groups.Add(new("IGDB", id, name.GetString()!.Trim()));
+        }
+        if (item.TryGetProperty("franchise", out var main)) Add(main);
+        if (item.TryGetProperty("franchises", out var others) && others.ValueKind == JsonValueKind.Array)
+            foreach (var group in others.EnumerateArray()) Add(group);
+        return groups.DistinctBy(group => group.Id).ToArray();
     }
 }

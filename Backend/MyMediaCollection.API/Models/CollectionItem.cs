@@ -2,6 +2,12 @@ namespace MyMediaCollection.API.Models;
 
 public sealed record CollectionItem
 {
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<CatalogGroup>? ManualGroups { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public long? TvFranchiseId { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public CatalogGroup? TvFranchise { get; init; }
     public long Id { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool VersionAdded { get; init; }
