@@ -36,7 +36,32 @@ public sealed class TmdbClient(HttpClient http, IConfiguration configuration)
             throw new TmdbException("tmdb_not_found", 404);
         var item = Map(document.RootElement, type, language);
         if (item.TmdbId != id) throw new TmdbException("tmdb_unavailable", 502);
-        return item;
+        return type == MediaType.Movie ? item with { Groups = ReadCollection(document.RootElement) } : item;
+    }
+
+    public async Task<IReadOnlyList<TmdbMetadata>> CollectionMoviesAsync(int id, string language, CancellationToken cancellationToken)
+    {
+        using var document = await GetAsync($"collection/{id}?language={language}", cancellationToken);
+        var root = document.RootElement;
+        if (!root.TryGetProperty("id", out var identifier) || !identifier.TryGetInt32(out var actualId) || actualId != id ||
+            !root.TryGetProperty("parts", out var parts) || parts.ValueKind != JsonValueKind.Array)
+            throw new TmdbException("tmdb_unavailable", 502);
+        return parts.EnumerateArray()
+            .Where(item => item.ValueKind == JsonValueKind.Object)
+            .Where(item => !item.TryGetProperty("adult", out var adult) || adult.ValueKind != JsonValueKind.True)
+            .Select(item => Map(item, MediaType.Movie, language))
+            .DistinctBy(item => item.TmdbId)
+            .OrderBy(item => item.ReleaseDate ?? "9999", StringComparer.Ordinal)
+            .ThenBy(item => item.TmdbId).ToArray();
+    }
+
+    private static IReadOnlyList<CatalogGroup> ReadCollection(JsonElement item)
+    {
+        if (item.TryGetProperty("belongs_to_collection", out var group) && group.ValueKind == JsonValueKind.Object &&
+            group.TryGetProperty("id", out var identifier) && identifier.ValueKind == JsonValueKind.Number && identifier.TryGetInt64(out var id) && id > 0 &&
+            group.TryGetProperty("name", out var name) && name.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(name.GetString()))
+            return [new("TMDB", id, name.GetString()!.Trim())];
+        return [];
     }
 
     private async Task<JsonDocument> GetAsync(string path, CancellationToken cancellationToken)

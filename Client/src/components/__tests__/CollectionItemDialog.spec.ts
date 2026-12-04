@@ -41,6 +41,108 @@ afterEach(() => {
 })
 
 describe('Collection item dialog', () => {
+  it('keeps Nintendo eShop available when editing a Nintendo Switch game', async () => {
+    const request = vi.fn().mockResolvedValue(new Response('{"id":12}'))
+    vi.stubGlobal('fetch', request)
+    const dialog = await openForm('fi', {
+      id: 12,
+      name: 'Animal Crossing: New Horizons',
+      mediaType: 3,
+      mediaFormat: null,
+      platform: 18,
+      store: 11,
+      isPhysical: false,
+      info: null,
+    })
+    const stores = dialog.get('select[name="Store"]')
+    expect(stores.findAll('option').map((option) => option.attributes('value'))).toEqual([
+      '',
+      '11',
+      '99',
+    ])
+    expect((stores.element as HTMLSelectElement).value).toBe('11')
+    await dialog.get('form').trigger('submit')
+    await vi.waitFor(() => expect(request).toHaveBeenCalledOnce())
+    expect(JSON.parse(request.mock.calls[0]![1].body)).toMatchObject({
+      Platform: 18,
+      Store: 11,
+      IsPhysical: false,
+    })
+  })
+
+  it.each(['fi', 'en'])(
+    'adds a platform to the existing item from its editor in %s',
+    async (locale) => {
+      const request = vi
+        .fn()
+        .mockResolvedValue(
+          new Response(JSON.stringify({ id: 12, name: 'Destiny 2', versionAdded: true })),
+        )
+      vi.stubGlobal('fetch', request)
+      const dialog = await openForm(locale, {
+        id: 12,
+        name: 'Destiny 2',
+        mediaType: 3,
+        mediaFormat: null,
+        platform: 4,
+        isPhysical: true,
+        info: 'Xbox notes',
+      })
+      await dialog.get('.collection-version-add').trigger('click')
+      expect(dialog.find('input[name="Name"]').exists()).toBe(false)
+      expect(dialog.find('.collection-version-delete').exists()).toBe(false)
+      expect(dialog.get('.item-dialog-primary').text()).toBe(
+        (locale === 'fi' ? fi : en).itemForm.add,
+      )
+      await dialog.get('select[name="Platform"]').setValue('9')
+      await dialog.get('select[name="Store"]').setValue('10')
+      await dialog.get('textarea[name="Info"]').setValue('PlayStation notes')
+      await dialog.get('form').trigger('submit')
+      await vi.waitFor(() => expect(wrapper!.emitted('saved')).toHaveLength(1))
+      expect(request).toHaveBeenCalledOnce()
+      const [url, options] = request.mock.calls[0]!
+      expect(url).toBe('/api/collection/12/versions')
+      expect(options.method).toBe('POST')
+      expect(JSON.parse(options.body)).toMatchObject({
+        Name: 'Destiny 2',
+        MediaType: 3,
+        Platform: 9,
+        Store: 10,
+        IsPhysical: false,
+        Info: 'PlayStation notes',
+      })
+      expect(JSON.parse(options.body)).not.toHaveProperty('VersionId')
+    },
+  )
+
+  it('keeps a failed format addition open and can return to editing the original version', async () => {
+    const request = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ code: 'collection_duplicate', name: 'Movie' }), {
+        status: 409,
+      }),
+    )
+    vi.stubGlobal('fetch', request)
+    const dialog = await openForm('fi', {
+      id: 12,
+      name: 'Movie',
+      mediaType: 1,
+      mediaFormat: 2,
+      info: 'Original notes',
+    })
+    await dialog.get('.collection-version-add').trigger('click')
+    await dialog.get('select[name="MediaFormat"]').setValue('2')
+    await dialog.get('form').trigger('submit')
+    await vi.waitFor(() => expect(dialog.get('.item-form-error').text()).toContain('Movie'))
+    expect(dialog.attributes('data-state')).toBe('open')
+    expect(wrapper!.emitted('saved')).toBeUndefined()
+    expect(request.mock.calls[0]![0]).toBe('/api/collection/12/versions')
+    await dialog.get('select[name="VersionId"]').setValue('0')
+    expect(dialog.find('input[name="Name"]').exists()).toBe(true)
+    expect(dialog.get('textarea[name="Info"]').element).toHaveProperty('value', 'Original notes')
+    expect(dialog.get('.item-dialog-primary').text()).toBe(fi.itemForm.saveChanges)
+    expect(dialog.find('.item-form-error').exists()).toBe(false)
+  })
+
   it.each(['fi', 'en'])(
     'confirms removal of the selected platform and keeps the editor open on cancel in %s',
     async (locale) => {
@@ -88,7 +190,9 @@ describe('Collection item dialog', () => {
   )
 
   it('removes only the selected format and closes the editor after confirmation', async () => {
-    const request = vi.fn().mockResolvedValue(new Response('{"id":12}'))
+    const request = vi
+      .fn()
+      .mockResolvedValue(new Response('{"item":{"id":12},"undoToken":"version-token"}'))
     vi.stubGlobal('fetch', request)
     const dialog = await openForm('fi', {
       id: 12,
@@ -111,14 +215,15 @@ describe('Collection item dialog', () => {
     expect(request).not.toHaveBeenCalled()
     await confirmation.get('.collection-version-delete-confirm').trigger('click')
     await vi.waitFor(() => expect(wrapper!.emitted('saved')).toHaveLength(1))
-    expect(request).toHaveBeenCalledExactlyOnceWith('/api/collection/12/versions/21', {
+    expect(request).toHaveBeenCalledExactlyOnceWith('/api/collection/12/versions/21?undo=true', {
       method: 'DELETE',
       headers: { 'If-Match': '"uhd-token"' },
     })
     expect(dialog.attributes('data-state')).toBe('closed')
     expect(useSnackbar().notice.value).toMatchObject({
       messageKey: 'versionDelete.success',
-      type: 'success',
+      type: 'error',
+      action: { labelKey: 'snackbar.undo' },
       itemId: 12,
       params: { name: 'Movie', version: '4K UHD Blu-ray' },
     })
@@ -201,7 +306,7 @@ describe('Collection item dialog', () => {
         .get('select[name="VersionId"]')
         .findAll('option')
         .map((option) => option.text()),
-    ).toEqual(['Xbox Series S/X', 'PlayStation 5'])
+    ).toEqual(['Xbox Series S/X', 'PlayStation 5', fi.itemForm.addPlatform])
     await dialog.get('select[name="VersionId"]').setValue('20')
     expect((dialog.get('select[name="Platform"]').element as HTMLSelectElement).value).toBe('9')
     expect((dialog.get('select[name="Store"]').element as HTMLSelectElement).value).toBe('10')
@@ -558,7 +663,7 @@ describe('Collection item dialog', () => {
     expect(options()).toEqual(['', '1', '2', '3', '4', '5', '6', '7', '8', '99'])
     expect((dialog.get('select[name="Store"]').element as HTMLSelectElement).value).toBe('')
     await dialog.get('select[name="Platform"]').setValue('18')
-    expect(options()).toEqual(['', '99'])
+    expect(options()).toEqual(['', '11', '99'])
   })
 
   it('edits an IGDB game using only its reported platforms and saves their existing enum values', async () => {
@@ -1140,6 +1245,7 @@ describe('Collection item dialog', () => {
       labels.itemForm.category,
       labels.mediaCollection.label,
       labels.itemForm.name,
+      labels.manualFranchises.label,
       labels.itemForm.mediaFormat,
       labels.itemForm.info,
     ])
@@ -1183,7 +1289,7 @@ describe('Collection item dialog', () => {
       const labels = locale === 'fi' ? fi : en
       await dialog.get('select[name="MediaType"]').setValue('3')
       expect(dialog.find('select[name="MediaFormat"]').exists()).toBe(false)
-      expect(dialog.findAll('label > span:not(.select-control)')[2]!.text()).toBe(
+      expect(dialog.get('select[name="Platform"]').element.closest('label')?.textContent).toContain(
         labels.itemForm.platform,
       )
       const platformNames = dialog
@@ -1238,7 +1344,7 @@ describe('Collection item dialog', () => {
       await dialog.get('select[name="Platform"]').setValue('9')
       expect(dialog.find('select[name="Store"]').exists()).toBe(true)
       await dialog.get('select[name="Platform"]').setValue('26')
-      expect(dialog.findAll('label > span:not(.select-control)')[3]!.text()).toBe(
+      expect(dialog.get('select[name="Store"]').element.closest('label')?.textContent).toContain(
         labels.itemForm.store,
       )
       expect(dialog.findAll('select[name="Store"] option').map((option) => option.text())).toEqual([

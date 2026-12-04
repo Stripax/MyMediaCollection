@@ -33,6 +33,15 @@ public sealed class TmdbController(TmdbClient tmdb, CollectionRepository reposit
         catch (TmdbException exception) { return TmdbProblem(exception); }
     }
 
+    [HttpGet("collections/{collectionId:int}/movies")]
+    public async Task<ActionResult<IReadOnlyList<TmdbMetadata>>> CollectionMovies(
+        [Range(1, int.MaxValue)] int collectionId, CancellationToken cancellationToken,
+        [FromQuery, RegularExpression("^(fi-FI|en-US)$")] string language = "en-US")
+    {
+        try { return Ok(await tmdb.CollectionMoviesAsync(collectionId, language, cancellationToken)); }
+        catch (TmdbException exception) { return TmdbProblem(exception); }
+    }
+
     [HttpPost("import")]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<CollectionItem>> Import(TmdbImportRequest request, CancellationToken cancellationToken)

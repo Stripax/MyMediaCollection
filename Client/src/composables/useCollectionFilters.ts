@@ -1,4 +1,5 @@
 import { computed, reactive, watch } from 'vue'
+import { catalogGroupKey, itemCatalogGroups } from '../models/catalogGroups'
 import {
   boardGameKind,
   hasIndividualSeasons,
@@ -11,6 +12,7 @@ import {
 
 type ValueFilter = number | '' | 'unknown'
 export interface CollectionFilters {
+  group: string
   category: number | ''
   format: ValueFilter
   platform: ValueFilter
@@ -23,6 +25,7 @@ export interface CollectionFilters {
 
 function defaults(): CollectionFilters {
   return {
+    group: '',
     category: '',
     format: '',
     platform: '',
@@ -59,6 +62,11 @@ export function useCollectionFilters(category: () => CollectionCategory) {
   }
 
   function matches(item: CollectionItem) {
+    if (
+      filters.group &&
+      !itemCatalogGroups(item).some((group) => catalogGroupKey(group) === filters.group)
+    )
+      return false
     return itemVersions(item).some((version) =>
       matchesVersion({ ...item, ...version, id: item.id }),
     )

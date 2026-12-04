@@ -8,6 +8,7 @@ import { useI18n } from 'vue-i18n'
 import { displayItemName } from '../models/itemNames'
 import type { CollectionItem, CollectionVersion } from '../models/collection'
 import { snackbarElements, useSnackbar } from '../composables/useSnackbar'
+import { undoDeleteAction } from '../composables/useUndoDelete'
 
 const props = defineProps<{ item: CollectionItem; version: CollectionVersion; label: string }>()
 const emit = defineEmits<{ deleted: []; busy: [value: boolean] }>()
@@ -18,7 +19,7 @@ const deleting = ref(false)
 const transitioning = ref(false)
 const error = ref('')
 const trigger = ref<{ $el: HTMLButtonElement } | null>(null)
-let deleted: { name: string; version: string; id: number } | undefined
+let deleted: { name: string; version: string; id: number; undoToken?: string } | undefined
 watch(open, (value) => {
   if (value) emit('busy', true)
 })
@@ -30,9 +31,12 @@ function finishClose() {
   if (!deleted) return
   show(
     'versionDelete.success',
-    'success',
+    'error',
     { name: deleted.name, version: deleted.version },
     deleted.id,
+    deleted.undoToken
+      ? undoDeleteAction(deleted.id, deleted.undoToken, deleted.name, deleted.version)
+      : undefined,
   )
   deleted = undefined
   emit('deleted')
@@ -49,10 +53,13 @@ async function remove() {
     id: props.item.id,
   }
   try {
-    const response = await fetch(`/api/collection/${props.item.id}/versions/${props.version.id}`, {
-      method: 'DELETE',
-      headers: { 'If-Match': `"${props.version.deletionToken}"` },
-    })
+    const response = await fetch(
+      `/api/collection/${props.item.id}/versions/${props.version.id}?undo=true`,
+      {
+        method: 'DELETE',
+        headers: { 'If-Match': `"${props.version.deletionToken}"` },
+      },
+    )
     if (!response.ok) {
       const problem = await response.json().catch(() => ({}))
       error.value =
@@ -64,7 +71,11 @@ async function remove() {
       show(error.value, 'error')
       return
     }
-    deleted = target
+    const result = await response.json().catch(() => null)
+    deleted = {
+      ...target,
+      undoToken: typeof result?.undoToken === 'string' ? result.undoToken : undefined,
+    }
     open.value = false
   } catch {
     error.value = 'versionDelete.error'

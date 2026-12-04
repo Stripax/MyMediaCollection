@@ -53,6 +53,7 @@ defineProps<{
     </template>
     <path
       v-else-if="name === 'wrench'"
+      transform="translate(1.6 -1.6)"
       d="M14.7 6.3a5.5 5.5 0 0 0-7 7L3.4 17.6a2.1 2.1 0 0 0 3 3l4.3-4.3a5.5 5.5 0 0 0 7-7l-3.4 3.4-3-3Z"
     />
     <path v-else-if="name === 'info'" d="M9 5h6M12 5v14M9 19h6" />

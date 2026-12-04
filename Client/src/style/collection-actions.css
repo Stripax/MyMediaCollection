@@ -2,12 +2,20 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  line-height: 1;
   width: 2.75rem;
   padding: 0.5rem;
   transition:
     background-color var(--interaction-color-duration, 200ms) ease-in-out,
     border-color var(--interaction-color-duration, 200ms) ease-in-out,
     color var(--interaction-color-duration, 200ms) ease-in-out;
+}
+
+.collection-icon-button > .toolbar-icon {
+  display: block;
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
 }
 
 .collection-icon-button:hover:not(:disabled) {

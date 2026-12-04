@@ -4,6 +4,8 @@ namespace MyMediaCollection.API.Models;
 
 public sealed record TmdbMetadata
 {
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<CatalogGroup>? Groups { get; init; }
     public long TmdbId { get; init; }
     public MediaType MediaType { get; init; }
     public string Language { get; init; } = "en-US";

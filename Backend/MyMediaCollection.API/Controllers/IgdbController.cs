@@ -21,6 +21,15 @@ public sealed class IgdbController(IgdbClient igdb, CollectionRepository reposit
         catch (IgdbException exception) { return IgdbProblem(exception); }
     }
 
+    [HttpGet("franchises/{franchiseId:int}/games")]
+    public async Task<ActionResult<IgdbSearchPage>> FranchiseGames(
+        [Range(1, int.MaxValue)] int franchiseId, CancellationToken cancellationToken,
+        [FromQuery, Range(1, 500)] int page = 1)
+    {
+        try { return Ok(await igdb.FranchiseGamesAsync(franchiseId, page, cancellationToken)); }
+        catch (IgdbException exception) { return IgdbProblem(exception); }
+    }
+
     [HttpPost("import")]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<CollectionItem>> Import(IgdbImportRequest request, CancellationToken cancellationToken)

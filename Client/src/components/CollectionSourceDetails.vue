@@ -65,6 +65,14 @@ function formatDate(value: string, withTime = false) {
           {{ overview || t('sourceMetadata.noOverview') }}
         </dd>
       </div>
+      <div v-if="metadata.groups?.length" class="source-details-row">
+        <dt>
+          {{
+            t(metadata.source === 'TMDB' ? 'catalogGroups.movieSeries' : 'catalogGroups.franchise')
+          }}
+        </dt>
+        <dd>{{ metadata.groups.map((group) => group.name).join(', ') }}</dd>
+      </div>
       <template v-if="metadata.source === 'BGG'">
         <div class="source-details-row">
           <dt>{{ t('bgg.players') }}</dt>

@@ -103,7 +103,7 @@ describe('Collection table in the application', () => {
       ]),
     )
     expect(rowNames(app)).toEqual(['Destiny 2'])
-    expect(request).toHaveBeenNthCalledWith(2, '/api/collection/12/versions/20', {
+    expect(request).toHaveBeenNthCalledWith(2, '/api/collection/12/versions/20?undo=true', {
       method: 'DELETE',
       headers: { 'If-Match': '"ps-token"' },
     })
@@ -871,7 +871,7 @@ describe('Collection table in the application', () => {
     await dialog.get('.collection-delete-confirm').trigger('click')
     expect(request).toHaveBeenCalledTimes(2)
     await vi.waitFor(() => expect(rowNames(app)).toEqual(['Videopeli', 'TV-sarja', 'Elokuva']))
-    expect(request).toHaveBeenNthCalledWith(2, '/api/collection/4', { method: 'DELETE' })
+    expect(request).toHaveBeenNthCalledWith(2, '/api/collection/4?undo=true', { method: 'DELETE' })
     expect(document.querySelector('[data-snackbar-region]')?.textContent).toContain(
       fi.collection.notifications.deleted.boardGames.replace('{name}', 'Lautapeli'),
     )

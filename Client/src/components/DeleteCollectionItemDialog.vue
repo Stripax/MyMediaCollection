@@ -7,6 +7,7 @@ import { itemNoticeKey } from '../models/itemNotices'
 import ToolbarTooltip from './ToolbarTooltip.vue'
 import ToolbarIcon from './ToolbarIcon.vue'
 import { snackbarElements, useSnackbar } from '../composables/useSnackbar'
+import { undoDeleteAction } from '../composables/useUndoDelete'
 import { mediaCategories, type CollectionItem } from '../models/collection'
 
 const props = defineProps<{ item: CollectionItem }>()
@@ -22,6 +23,8 @@ const { show, dismissMessage, disableItemLinks } = useSnackbar()
 const pendingDelete = ref(false)
 let deletedName = ''
 let deletedMediaType = 1
+let deletedId = 0
+let undoToken: string | undefined
 const transitioning = ref(false)
 const trigger = ref<{ $el: HTMLButtonElement } | null>(null)
 
@@ -30,7 +33,13 @@ function finishClose() {
   nextTick(() => trigger.value?.$el.focus({ preventScroll: true }))
   if (!pendingDelete.value) return
   pendingDelete.value = false
-  show(itemNoticeKey('deleted', deletedMediaType), 'success', { name: deletedName })
+  show(
+    itemNoticeKey('deleted', deletedMediaType),
+    'error',
+    { name: deletedName },
+    undefined,
+    undoToken ? undoDeleteAction(deletedId, undoToken, deletedName) : undefined,
+  )
   emit('deleted')
 }
 
@@ -42,13 +51,16 @@ async function remove() {
   dismissMessage(error.value)
   error.value = ''
   try {
-    const response = await fetch(`/api/collection/${props.item.id}`, { method: 'DELETE' })
+    const response = await fetch(`/api/collection/${props.item.id}?undo=true`, { method: 'DELETE' })
     if (!response.ok) {
       error.value = response.status === 404 ? 'itemForm.notFound' : 'collection.deleteError'
       show(error.value, 'error')
       return
     }
     disableItemLinks(props.item.id)
+    const result = await response.json().catch(() => null)
+    undoToken = typeof result?.undoToken === 'string' ? result.undoToken : undefined
+    deletedId = props.item.id
     deletedName = requestedName
     deletedMediaType = requestedMediaType
     pendingDelete.value = true

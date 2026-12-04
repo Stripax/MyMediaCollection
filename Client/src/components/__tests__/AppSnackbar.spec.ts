@@ -1,12 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { mount, type VueWrapper } from '@vue/test-utils'
-import { defineComponent, h, nextTick, onBeforeUpdate, onUpdated, ref } from 'vue'
+import { mount, flushPromises, type VueWrapper } from '@vue/test-utils'
+import { defineComponent, h, nextTick, onBeforeUpdate, onMounted, onUpdated, ref } from 'vue'
 import { createI18n } from 'vue-i18n'
 import AppSnackbar from '../AppSnackbar.vue'
 import { useSnackbar } from '../../composables/useSnackbar'
 import en from '../../lang/en.json'
 import fi from '../../lang/fi.json'
 import { itemNoticeKey } from '../../models/itemNotices'
+import { undoDeleteAction } from '../../composables/useUndoDelete'
+import { useCollectionRefresh } from '../../composables/useCollectionRefresh'
 
 let wrapper: VueWrapper | undefined
 const snackbar = useSnackbar()
@@ -21,6 +23,7 @@ afterEach(() => {
   snackbar.dismiss()
   document.body.innerHTML = ''
   vi.useRealTimers()
+  vi.unstubAllGlobals()
 })
 
 function mountSnackbar(realTransitions = false) {
@@ -30,13 +33,18 @@ function mountSnackbar(realTransitions = false) {
     global: {
       plugins: [i18n],
       stubs: {
-        'transition-group': realTransitions
+        'transition-group': !realTransitions,
+        transition: realTransitions
           ? false
           : defineComponent({
               inheritAttrs: false,
               setup(_, { attrs, slots }) {
                 const root = ref<HTMLElement>()
                 let previous: Element[] = []
+                onMounted(() => {
+                  for (const element of Array.from(root.value?.children ?? []))
+                    (attrs.onAfterEnter as ((element: Element) => void) | undefined)?.(element)
+                })
                 onBeforeUpdate(() => {
                   previous = Array.from(root.value?.children ?? [])
                 })
@@ -60,6 +68,173 @@ function mountSnackbar(realTransitions = false) {
 }
 
 describe('App snackbar', () => {
+  it.each(['fi', 'en'] as const)(
+    'restores a version with a green linked notice in %s',
+    async (locale) => {
+      const request = vi.fn().mockResolvedValue(new Response('{}'))
+      vi.stubGlobal('fetch', request)
+      const i18n = mountSnackbar()
+      i18n.global.locale.value = locale
+      const revision = useCollectionRefresh().revision.value
+      snackbar.show(
+        'versionDelete.success',
+        'error',
+        { name: 'Destiny 2', version: 'Xbox' },
+        42,
+        undoDeleteAction(42, 'version-token', 'Destiny 2', 'Xbox'),
+      )
+      await nextTick()
+      expect(document.querySelector('.snackbar--error')).not.toBeNull()
+      expect(document.querySelector<HTMLButtonElement>('.snackbar-action')!.textContent).toBe(
+        (locale === 'fi' ? fi : en).snackbar.undo,
+      )
+      document.querySelector<HTMLButtonElement>('.snackbar-action')!.click()
+      await flushPromises()
+      expect(request).toHaveBeenCalledExactlyOnceWith('/api/collection/42/versions/undo-delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: 'version-token' }),
+      })
+      expect(useCollectionRefresh().revision.value).toBe(revision + 1)
+      expect(snackbar.notice.value).toMatchObject({
+        messageKey: 'versionDelete.undone',
+        type: 'success',
+        itemId: 42,
+        params: { name: 'Destiny 2', version: 'Xbox' },
+      })
+      expect(document.querySelector('.snackbar--success')).not.toBeNull()
+      document.querySelector<HTMLButtonElement>('.snackbar-item-link')!.click()
+      expect(wrapper!.emitted('edit')?.[0]?.[0]).toBe(42)
+    },
+  )
+
+  it('finalizes only the version recovery when its notice is dismissed', async () => {
+    const request = vi.fn().mockResolvedValue(new Response(null, { status: 204 }))
+    vi.stubGlobal('fetch', request)
+    mountSnackbar()
+    snackbar.show(
+      'versionDelete.success',
+      'error',
+      { name: 'Movie', version: 'DVD' },
+      42,
+      undoDeleteAction(42, 'version-token', 'Movie', 'DVD'),
+    )
+    await nextTick()
+    document.querySelector<HTMLButtonElement>('.snackbar-close')!.click()
+    await nextTick()
+    expect(request).toHaveBeenCalledExactlyOnceWith('/api/collection/42/versions/finalize-delete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: 'version-token' }),
+    })
+  })
+
+  it.each(['fi', 'en'] as const)(
+    'undoes deletion and shows a green linked notice in %s',
+    async (locale) => {
+      const request = vi.fn().mockResolvedValue(new Response(JSON.stringify({ id: 42 })))
+      vi.stubGlobal('fetch', request)
+      const i18n = mountSnackbar()
+      i18n.global.locale.value = locale
+      const revision = useCollectionRefresh().revision.value
+      snackbar.show(
+        itemNoticeKey('deleted', 1),
+        'success',
+        { name: 'The Matrix' },
+        undefined,
+        undoDeleteAction(42, 'token', 'The Matrix'),
+      )
+      await nextTick()
+      const action = document.querySelector<HTMLButtonElement>('.snackbar-action')!
+      expect(action.textContent).toBe((locale === 'fi' ? fi : en).snackbar.undo)
+      expect(document.querySelector('.snackbar-item-link')).toBeNull()
+      action.click()
+      await flushPromises()
+      await nextTick()
+      expect(request).toHaveBeenCalledExactlyOnceWith('/api/collection/42/undo-delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: 'token' }),
+      })
+      expect(useCollectionRefresh().revision.value).toBe(revision + 1)
+      expect(snackbar.notices.value).toHaveLength(1)
+      expect(snackbar.notice.value).toMatchObject({
+        messageKey: 'collection.deleteUndone',
+        type: 'success',
+        itemId: 42,
+        params: { name: 'The Matrix' },
+      })
+      const link = document.querySelector<HTMLButtonElement>('.snackbar-item-link')!
+      expect(link.textContent).toBe('The Matrix')
+      link.click()
+      expect(wrapper!.emitted('edit')?.[0]?.[0]).toBe(42)
+    },
+  )
+
+  it('finalizes a deletion only after its queued notification expires or is closed', async () => {
+    const request = vi.fn().mockResolvedValue(new Response(null, { status: 204 }))
+    vi.stubGlobal('fetch', request)
+    mountSnackbar()
+    for (let id = 1; id <= 4; id++)
+      snackbar.show(
+        itemNoticeKey('deleted', 1),
+        'success',
+        { name: `Movie ${id}` },
+        undefined,
+        undoDeleteAction(id, `token-${id}`, `Movie ${id}`),
+      )
+    await nextTick()
+    expect(document.querySelectorAll('.snackbar')).toHaveLength(3)
+    await vi.advanceTimersByTimeAsync(3999)
+    expect(request).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(request).toHaveBeenCalledExactlyOnceWith('/api/collection/1/finalize-delete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: 'token-1' }),
+    })
+    expect(document.querySelectorAll('.snackbar')).toHaveLength(3)
+    document.querySelector<HTMLButtonElement>('.snackbar-close')!.click()
+    await nextTick()
+    expect(request).toHaveBeenLastCalledWith('/api/collection/4/finalize-delete', expect.anything())
+  })
+
+  it('pauses and locks undo while pending and retains failed undo for retry', async () => {
+    let resolve!: (response: Response) => void
+    const request = vi
+      .fn()
+      .mockImplementationOnce(() => new Promise<Response>((done) => (resolve = done)))
+      .mockResolvedValue(new Response('{}', { status: 200 }))
+    vi.stubGlobal('fetch', request)
+    mountSnackbar()
+    snackbar.show(
+      itemNoticeKey('deleted', 1),
+      'success',
+      { name: 'Movie' },
+      undefined,
+      undoDeleteAction(42, 'token', 'Movie'),
+    )
+    await nextTick()
+    const action = document.querySelector<HTMLButtonElement>('.snackbar-action')!
+    action.click()
+    action.click()
+    await nextTick()
+    expect(action.disabled).toBe(true)
+    expect(document.querySelector<HTMLButtonElement>('.snackbar-close')!.disabled).toBe(true)
+    await vi.advanceTimersByTimeAsync(10000)
+    expect(request).toHaveBeenCalledTimes(1)
+    resolve(new Response('{}', { status: 409 }))
+    await flushPromises()
+    await nextTick()
+    expect(snackbar.notices.value.some((message) => message.action)).toBe(true)
+    expect(snackbar.notice.value?.messageKey).toBe('collection.undoDeleteConflict')
+    expect(action.disabled).toBe(false)
+    action.click()
+    await flushPromises()
+    expect(snackbar.notice.value?.messageKey).toBe('collection.deleteUndone')
+    expect(request).toHaveBeenCalledTimes(2)
+  })
+
   it('pauses the countdown and progress bar on hover and resumes only the remaining time', async () => {
     mountSnackbar()
     snackbar.show(itemNoticeKey('saved', 1), 'success', { name: 'Game' }, 42)
@@ -209,6 +384,34 @@ describe('App snackbar', () => {
     )
     expect(document.querySelectorAll('.snackbar')).toHaveLength(3)
     expect(document.querySelectorAll('.snackbar-timer')).toHaveLength(1)
+  })
+  it.each([0, 1])('keeps the stack gap until card %s has completely slid out', async (index) => {
+    vi.useRealTimers()
+    mountSnackbar(true)
+    for (const name of ['A', 'B', 'C']) snackbar.show('itemForm.saved', 'success', { name })
+    await nextTick()
+    await vi.waitFor(() => expect(document.querySelector('.snackbar-enter-active')).toBeNull())
+    const cards = Array.from(document.querySelectorAll<HTMLElement>('.snackbar')).reverse()
+    const card = cards[index]!
+    const slot = card.closest<HTMLElement>('.snackbar-slot')!
+    const originalSlots = Array.from(document.querySelectorAll('.snackbar-slot'))
+    card.style.transitionProperty = 'opacity'
+    card.style.transitionDuration = '0.5s'
+    card.style.transitionDelay = '0s'
+    vi.spyOn(card, 'getBoundingClientRect').mockReturnValue(new DOMRect(900, 300, 400, 80))
+    card.querySelector<HTMLButtonElement>('.snackbar-close')!.click()
+    await nextTick()
+    await vi.waitFor(() => expect(card.classList.contains('snackbar-leave-to')).toBe(true))
+    expect(slot.style.height).toBe('80px')
+    expect(slot.isConnected).toBe(true)
+    expect(Array.from(document.querySelectorAll('.snackbar-slot'))).toEqual(originalSlots)
+    expect(document.querySelector('.snackbar-stack-move')).toBeNull()
+    card.dispatchEvent(new Event('transitionend', { bubbles: true }))
+    await vi.waitFor(() => expect(slot.isConnected).toBe(false))
+    expect(Array.from(document.querySelectorAll('.snackbar-slot'))).toEqual(
+      originalSlots.filter((entry) => entry !== slot),
+    )
+    expect(document.querySelectorAll('.snackbar')).toHaveLength(2)
   })
   it.each(['saved', 'updated', 'deleted'] as const)(
     'localizes category-specific %s messages while preserving the name',

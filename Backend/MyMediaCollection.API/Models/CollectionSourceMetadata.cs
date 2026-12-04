@@ -2,6 +2,8 @@ namespace MyMediaCollection.API.Models;
 
 public sealed record CollectionSourceMetadata
 {
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<CatalogGroup>? Groups { get; init; }
     public string Source { get; init; } = "";
     public string? SourceUrl { get; init; }
     public string Title { get; init; } = "";

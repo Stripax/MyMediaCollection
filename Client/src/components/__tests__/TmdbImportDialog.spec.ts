@@ -120,7 +120,7 @@ describe('TMDB import', () => {
       expect(dialog.get('.tmdb-selected').text()).toContain('Second description'),
     )
     await vi.waitFor(() =>
-      expect(dialog.get('.tmdb-selected a').attributes('href')).toContain('/movie/604'),
+      expect(dialog.get('.catalog-source-link').attributes('href')).toContain('/movie/604'),
     )
     expect(
       dialog.get('.tmdb-selected img:not(.cover-fade-leave-active)').attributes('src'),
@@ -192,7 +192,7 @@ describe('TMDB import', () => {
       dialog.get('.tmdb-selected img:not(.cover-fade-leave-active)').attributes('src'),
     ).toContain('/second.jpg')
     await vi.waitFor(() =>
-      expect(dialog.get('.tmdb-selected a').attributes('href')).toContain('/movie/604'),
+      expect(dialog.get('.catalog-source-link').attributes('href')).toContain('/movie/604'),
     )
     expect(dialog.find('.collection-entry-dragging').exists()).toBe(false)
     await dialog.get('.tmdb-import-form').trigger('submit')
