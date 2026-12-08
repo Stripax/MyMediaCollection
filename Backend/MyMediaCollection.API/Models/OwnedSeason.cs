@@ -10,7 +10,7 @@ public sealed record OwnedSeason : IValidatableObject
 
     public IEnumerable<ValidationResult> Validate(ValidationContext context)
     {
-        if (MediaFormat is not (Models.MediaFormat.Dvd or Models.MediaFormat.BluRay or Models.MediaFormat.UltraHdBluRay or Models.MediaFormat.Other))
+        if (MediaFormat is not (Models.MediaFormat.Dvd or Models.MediaFormat.BluRay or Models.MediaFormat.ThreeDBluRay or Models.MediaFormat.UltraHdBluRay or Models.MediaFormat.Other))
             yield return new ValidationResult("Select a disc format for each owned season.", [nameof(MediaFormat)]);
     }
 }

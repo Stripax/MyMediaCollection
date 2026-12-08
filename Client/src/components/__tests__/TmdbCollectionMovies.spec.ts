@@ -85,7 +85,7 @@ it('allows retry after failure and recognizes movies owned in a box', async () =
   await wrapper.get('[role="alert"] button').trigger('click')
   await flushPromises()
   expect(wrapper.get('[data-movie-id="7"]').text()).toContain(fi.catalogGroups.owned)
-  await wrapper.get('[data-movie-id="7"] button').trigger('click')
+  await wrapper.get('[data-movie-id="7"] .catalog-group-preview-name').trigger('click')
   expect(wrapper.emitted('select-owned')).toEqual([[20]])
 })
 

@@ -1,8 +1,17 @@
 <script setup lang="ts">
+import MusicDetails from './MusicDetails.vue'
+import { musicImageUrl, type MusicMetadata } from '../models/music'
 import SelectControl from './SelectControl.vue'
+import type { WishlistEntry } from '../models/wishlist'
+import { wishlistErrorKey } from '../models/wishlist'
+import { readCollectionDefaults } from '../models/collectionDefaults'
+import StarRating from './StarRating.vue'
+import SourceRatings from './SourceRatings.vue'
+import SourceClassifications from './SourceClassifications.vue'
 import TvFranchiseField from './TvFranchiseField.vue'
 import ManualFranchiseField from './ManualFranchiseField.vue'
 import type { ManualGroupSelection } from '../models/catalogGroups'
+import { manualGroupTextKey } from '../models/catalogGroups'
 import type { TvFranchiseSelection } from '../models/catalogGroups'
 import ToolbarTooltip from './ToolbarTooltip.vue'
 import { serviceLogos } from '../models/serviceLogos'
@@ -15,6 +24,7 @@ import { useI18n } from 'vue-i18n'
 import {
   type CollectionCategory,
   mediaFormats,
+  musicFormats,
   boardGameFormats,
   otherOption,
   gameStoreOptions,
@@ -29,6 +39,7 @@ import type { OwnedSeason } from '../models/collection'
 import { igdbCoverUrl, igdbPlatformOptions, type IgdbResult } from '../models/igdb'
 import { bggImageUrl, type BggResult } from '../models/bgg'
 import BggAttribution from './BggAttribution.vue'
+import DiscogsAttribution from './DiscogsAttribution.vue'
 import { displayItemName } from '../models/itemNames'
 import { itemNoticeKey } from '../models/itemNotices'
 import BggExpansionDetails from './BggExpansionDetails.vue'
@@ -36,7 +47,7 @@ import CollectionDragHandle from './CollectionDragHandle.vue'
 import FadingCover from './FadingCover.vue'
 import { useCollectionReorder } from '../composables/useCollectionReorder'
 import { useAnimatedHeight } from '../composables/useAnimatedHeight'
-type CatalogResult = TmdbResult | IgdbResult | BggResult
+type CatalogResult = TmdbResult | IgdbResult | BggResult | MusicMetadata
 type CatalogSearchPage = {
   page: number
   totalPages?: number
@@ -47,16 +58,20 @@ type CatalogSearchPage = {
 const props = withDefaults(
   defineProps<{
     category: CollectionCategory
-    source?: 'tmdb' | 'igdb' | 'bgg'
+    source?: 'tmdb' | 'igdb' | 'bgg' | 'discogs'
     memberPicker?: boolean
     existingTmdbIds?: number[]
     disabled?: boolean
     hideTrigger?: boolean
+    wishlist?: boolean
+    nested?: boolean
   }>(),
   { source: 'tmdb' },
 )
 const isIgdb = computed(() => props.source === 'igdb')
+const transferWishId = ref<number | null>(null)
 const tvFranchise = ref<TvFranchiseSelection>({})
+const userRating = ref<number | null>(null)
 const manualGroups = ref<ManualGroupSelection[]>([])
 const manualFranchiseField = ref<InstanceType<typeof ManualFranchiseField> | null>(null)
 const logoFailed = ref(false)
@@ -66,24 +81,40 @@ watch(
     logoFailed.value = false
   },
 )
+const isDiscogs = computed(() => props.source === 'discogs')
 const isBgg = computed(() => props.source === 'bgg')
 const emit = defineEmits<{ saved: []; 'member-selected': [member: TmdbResult] }>()
 const importFormId = useId()
 const { t, locale } = useI18n({ useScope: 'global' })
 function ct(key: string, params: Record<string, string | number> = {}) {
+  if (
+    props.source === 'tmdb' &&
+    (props.category === 'movies' || props.category === 'tvSeries') &&
+    ['add', 'title', 'searchLabel', 'addTooltip'].includes(key)
+  )
+    return t(`tmdb.byCategory.${props.category}.${key}`, params)
   return t(`${props.source}.${key}`, params)
 }
 function resultId(result: CatalogResult) {
-  return 'bggId' in result ? result.bggId : 'igdbId' in result ? result.igdbId : result.tmdbId
+  return 'discogsId' in result
+    ? (result.discogsId ?? 0)
+    : 'bggId' in result
+      ? result.bggId
+      : 'igdbId' in result
+        ? result.igdbId
+        : result.tmdbId
 }
 function coverUrl(result: CatalogResult) {
-  return 'bggId' in result
-    ? bggImageUrl(result.imageUrl)
-    : 'igdbId' in result
-      ? igdbCoverUrl(result.coverImageId)
-      : posterUrl(result.posterPath)
+  return 'discogsId' in result
+    ? musicImageUrl(result.imageUrl)
+    : 'bggId' in result
+      ? bggImageUrl(result.imageUrl)
+      : 'igdbId' in result
+        ? igdbCoverUrl(result.coverImageId)
+        : posterUrl(result.posterPath)
 }
 function sourceUrl(result: CatalogResult) {
+  if ('discogsId' in result) return `https://www.discogs.com/release/${result.discogsId}`
   if ('bggId' in result) return `https://boardgamegeek.com/boardgame/${result.bggId}`
   return 'igdbId' in result
     ? result.sourceUrl?.startsWith('https://www.igdb.com/games/')
@@ -140,6 +171,7 @@ const saving = ref(false)
 const transitioning = ref(false)
 const pendingSave = ref(false)
 let savedName = ''
+let wishAlreadyOwned = false
 let versionAdded = false
 let savedMediaType = 1
 let savedId: number | undefined
@@ -155,6 +187,13 @@ const availablePlatforms = computed(() =>
 watch(availablePlatforms, (options) => {
   if (platform.value !== '' && !options.some((option) => option.value === platform.value))
     platform.value = ''
+  const preferred = readCollectionDefaults().gamePlatform
+  if (
+    platform.value === '' &&
+    preferred !== '' &&
+    options.some((option) => option.value === preferred)
+  )
+    platform.value = preferred
 })
 const store = ref<number | ''>('')
 const availableStores = computed(() => gameStoreOptions(platform.value))
@@ -194,6 +233,10 @@ function clearSearch() {
 }
 
 function prepare() {
+  wishAlreadyOwned = false
+  transferWishId.value = null
+  const defaults = readCollectionDefaults()
+  userRating.value = null
   manualGroups.value = []
   returnFocusTarget.value = null
   tvFranchise.value = {}
@@ -204,12 +247,24 @@ function prepare() {
   collectionSelections.value = []
   name.value = ''
   clearSearch()
-  mediaType.value = isBgg.value ? 4 : isIgdb.value ? 3 : props.category === 'tvSeries' ? 2 : 1
-  platform.value = ''
+  mediaType.value = isDiscogs.value
+    ? 5
+    : isBgg.value
+      ? 4
+      : isIgdb.value
+        ? 3
+        : props.category === 'tvSeries'
+          ? 2
+          : 1
+  platform.value = defaults.gamePlatform
   store.value = ''
-  isPhysical.value = false
+  isPhysical.value = defaults.isPhysical
   query.value = ''
-  format.value = isBgg.value ? 4 : 1
+  format.value = isDiscogs.value
+    ? (defaults.musicFormat ?? 7)
+    : isBgg.value
+      ? defaults.boardGameFormat
+      : defaults.mediaFormat
   info.value = ''
 }
 
@@ -254,6 +309,10 @@ async function responseError(response: Response) {
     return
   }
   const errors: Record<string, string> = {
+    discogs_not_configured: 'discogs.notConfigured',
+    discogs_credentials: 'discogs.credentialsError',
+    discogs_rate_limited: 'discogs.rateLimited',
+    discogs_not_found: 'discogs.notFound',
     bgg_not_configured: 'bgg.notConfigured',
     bgg_credentials: 'bgg.credentialsError',
     bgg_rate_limited: 'bgg.rateLimited',
@@ -316,6 +375,9 @@ async function search(targetPage = 1) {
   }
 }
 
+const searchPanel = ref<HTMLElement | null>(null)
+const searchResults = ref<HTMLElement | null>(null)
+
 async function select(result: CatalogResult) {
   if (props.memberPicker && collectionContains(result)) return
   if (isCollection.value && 'tmdbId' in result) {
@@ -330,12 +392,33 @@ async function select(result: CatalogResult) {
       reportError('mediaCollection.tooMany')
       return
     }
+    const firstSelection = collectionSelections.value.length === 0
     collectionSelections.value = [...collectionSelections.value, result]
     selected.value = collectionSelections.value[0] ?? null
+    await nextTick()
+    if (firstSelection && searchPanel.value && searchResults.value) {
+      const panel = searchPanel.value
+      const top = Math.max(
+        0,
+        panel.scrollTop +
+          searchResults.value.getBoundingClientRect().top -
+          panel.getBoundingClientRect().top,
+      )
+      // Scroll only the search pane, leaving the dialog and lower pane in place.
+      if (panel.scrollTo)
+        panel.scrollTo({
+          top,
+          behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+            ? 'auto'
+            : 'smooth',
+        })
+      else panel.scrollTop = top
+    }
     await inspectCollectionEntry(result)
     return
   }
   selected.value = result
+  userRating.value = null
   manualGroups.value = []
   tvFranchise.value = {}
   name.value = result.title
@@ -354,9 +437,14 @@ async function inspectCollectionEntry(entry: TmdbResult) {
 async function loadDetails(result: CatalogResult, asMember = false) {
   if (asMember && 'tmdbId' in result && loadedMembers.has(result.tmdbId)) return
   if (
+    !('discogsId' in result) &&
     !('bggId' in result) &&
     (!('tmdbId' in result) ||
-      (!props.memberPicker && mediaType.value !== 2 && result.overview.trim()))
+      (!props.wishlist &&
+        !props.memberPicker &&
+        mediaType.value !== 2 &&
+        result.overview.trim() &&
+        result.classifications !== null))
   )
     return
   request?.abort()
@@ -367,13 +455,15 @@ async function loadDetails(result: CatalogResult, asMember = false) {
   pendingMemberId.value = asMember && 'tmdbId' in result ? result.tmdbId : null
   try {
     const parameters = new URLSearchParams(
-      'bggId' in result
-        ? { bggId: String(result.bggId) }
-        : {
-            tmdbId: String(result.tmdbId),
-            mediaType: String(mediaType.value),
-            language: language.value,
-          },
+      'discogsId' in result
+        ? { discogsId: String(result.discogsId) }
+        : 'bggId' in result
+          ? { bggId: String(result.bggId) }
+          : {
+              tmdbId: String(result.tmdbId),
+              mediaType: String(mediaType.value),
+              language: language.value,
+            },
     )
     const response = await fetch(`/api/${props.source}/details?${parameters}`, {
       signal: controller.signal,
@@ -383,7 +473,7 @@ async function loadDetails(result: CatalogResult, asMember = false) {
       await responseError(response)
       return
     }
-    let details: TmdbResult | BggResult = await response.json()
+    let details: TmdbResult | BggResult | MusicMetadata = await response.json()
     if ('tmdbId' in details && !details.overview.trim() && language.value !== 'en-US') {
       try {
         const englishParameters = new URLSearchParams({
@@ -410,7 +500,14 @@ async function loadDetails(result: CatalogResult, asMember = false) {
           entry.tmdbId === member.tmdbId ? member : entry,
         )
         selected.value = collectionSelections.value[0] ?? null
-      } else selected.value = details
+      } else {
+        selected.value = details
+        if ('discogsId' in details) {
+          format.value = details.mediaFormat
+          name.value = details.title
+          suggestedName.value = details.title
+        }
+      }
     }
   } catch {
     if (!controller.signal.aborted) reportError(`${props.source}.requestError`)
@@ -447,8 +544,12 @@ function updateCollectionPreview() {
 }
 
 async function save() {
+  if (props.wishlist) {
+    await saveWish()
+    return
+  }
   if (manualFranchiseField.value?.commit() === false) {
-    reportError('manualFranchises.nameRequired')
+    reportError(manualGroupTextKey(mediaType.value, 'nameRequired'))
     return
   }
   if (
@@ -487,20 +588,24 @@ async function save() {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        ...('bggId' in selected.value
-          ? { bggId: selected.value.bggId }
-          : 'igdbId' in selected.value
-            ? { igdbId: selected.value.igdbId }
-            : {
-                tmdbId: selected.value.tmdbId,
-                language: selected.value.language,
-                useLocalizedName:
-                  !isCollection.value && name.value.trim() === suggestedName.value.trim(),
-                ...(isCollection.value
-                  ? { tmdbIds: collectionSelections.value.map((entry) => entry.tmdbId) }
-                  : {}),
-              }),
+        ...('discogsId' in selected.value
+          ? { discogsId: selected.value.discogsId }
+          : 'bggId' in selected.value
+            ? { bggId: selected.value.bggId }
+            : 'igdbId' in selected.value
+              ? { igdbId: selected.value.igdbId }
+              : {
+                  tmdbId: selected.value.tmdbId,
+                  language: selected.value.language,
+                  useLocalizedName:
+                    !isCollection.value && name.value.trim() === suggestedName.value.trim(),
+                  ...(isCollection.value
+                    ? { tmdbIds: collectionSelections.value.map((entry) => entry.tmdbId) }
+                    : {}),
+                }),
         item: {
+          ...(transferWishId.value ? { wishlistId: transferWishId.value } : {}),
+          ...(userRating.value !== null ? { userRating: userRating.value } : {}),
           ...(manualGroups.value.length ? { manualGroups: manualGroups.value } : {}),
           name: requestedName,
           ...(mediaType.value === 2 && Object.keys(tvFranchise.value).length
@@ -549,11 +654,17 @@ function finishClose() {
   if (!pendingSave.value) return
   pendingSave.value = false
   show(
-    versionAdded ? 'itemForm.versionAdded' : itemNoticeKey('saved', savedMediaType),
+    props.wishlist
+      ? 'wishlist.saved'
+      : versionAdded
+        ? 'itemForm.versionAdded'
+        : itemNoticeKey('saved', savedMediaType),
     'success',
     { name: savedName },
-    savedId,
+    props.wishlist ? undefined : savedId,
   )
+  if (props.wishlist && wishAlreadyOwned)
+    show('wishlist.ownedOtherVersion', 'info', { name: savedName })
   emit('saved')
 }
 const dialogContent = ref<{ $el: HTMLElement } | null>(null)
@@ -577,7 +688,64 @@ function openMovie(movie: TmdbResult, target?: HTMLElement) {
 function openGame(game: IgdbResult, target?: HTMLElement) {
   return openResult(game, target)
 }
-defineExpose({ openMovie, openGame })
+async function saveWish() {
+  if (!selected.value || saving.value || loadingDetails.value) return
+  if (!name.value.trim()) {
+    reportError('itemForm.nameRequired')
+    return
+  }
+  if (isIgdb.value && platform.value === '') {
+    reportError('itemForm.platformRequired')
+    return
+  }
+  dismissMessage(error.value)
+  error.value = ''
+  saving.value = true
+  try {
+    const response = await fetch('/api/wishlist', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: name.value.trim(),
+        mediaType: mediaType.value,
+        mediaFormat: isIgdb.value ? null : format.value,
+        platform: isIgdb.value ? platform.value : null,
+        info: info.value,
+        source: props.source,
+        metadata: selected.value,
+      }),
+    })
+    if (!response.ok) {
+      reportError(await wishlistErrorKey(response))
+      return
+    }
+    wishAlreadyOwned = (await response.json()).alreadyInCollection === true
+    savedName = name.value.trim()
+    savedId = undefined
+    pendingSave.value = true
+    open.value = false
+  } catch {
+    reportError('wishlist.error')
+  } finally {
+    saving.value = false
+  }
+}
+async function openWish(entry: WishlistEntry, target?: HTMLElement) {
+  if (!entry.metadata || saving.value || open.value) return
+  prepare()
+  returnFocusTarget.value = target ?? null
+  open.value = true
+  await nextTick()
+  selected.value = entry.metadata
+  mediaType.value = entry.mediaType
+  name.value = entry.name
+  suggestedName.value = entry.metadata.title
+  info.value = entry.info ?? ''
+  format.value = entry.mediaFormat ?? format.value
+  platform.value = entry.platform ?? ''
+  transferWishId.value = entry.id
+}
+defineExpose({ openMovie, openGame, openWish })
 </script>
 
 <template>
@@ -629,17 +797,28 @@ defineExpose({ openMovie, openGame })
         @after-leave="finishClose"
         @leave-cancelled="transitioning = false"
       >
-        <div v-show="open" class="item-dialog-layer" :inert="!open" :aria-hidden="!open">
+        <div
+          v-if="!nested || open"
+          v-show="open"
+          class="item-dialog-layer"
+          :inert="!open"
+          :aria-hidden="!open"
+        >
           <Dialog.Backdrop class="item-dialog-backdrop" :hidden="false" />
           <Dialog.Positioner class="item-dialog-positioner">
             <Dialog.Content
               ref="dialogContent"
               class="item-dialog tmdb-dialog"
-              :class="{ 'catalog-dialog-selected': !!selected }"
+              :class="{
+                'catalog-dialog-selected': !!selected,
+                'catalog-dialog-collection': isCollection && !!selected,
+              }"
               :hidden="false"
             >
-              <Dialog.Title class="item-dialog-title">{{ ct('title') }}</Dialog.Title>
-              <div class="catalog-search-panel">
+              <Dialog.Title class="item-dialog-title">{{
+                wishlist ? t('wishlist.addSource', { source: source.toUpperCase() }) : ct('title')
+              }}</Dialog.Title>
+              <div ref="searchPanel" class="catalog-search-panel">
                 <Dialog.Description class="item-dialog-description">{{
                   ct('description')
                 }}</Dialog.Description>
@@ -660,7 +839,13 @@ defineExpose({ openMovie, openGame })
                     </label>
                     <p v-else class="tmdb-category">{{ t(`sidebar.${category}`) }}</p>
                     <label
-                      v-if="source === 'tmdb' && mediaType === 1 && !memberPicker"
+                      v-if="
+                        source === 'tmdb' &&
+                        mediaType === 1 &&
+                        !memberPicker &&
+                        !wishlist &&
+                        !transferWishId
+                      "
                       class="item-form-checkbox"
                     >
                       <input v-model="isCollection" name="IsCollection" type="checkbox" />
@@ -671,7 +856,15 @@ defineExpose({ openMovie, openGame })
                       ><span>{{ ct('searchLabel') }}</span
                       ><input
                         v-model="query"
-                        :name="isBgg ? 'BggQuery' : isIgdb ? 'IgdbQuery' : 'TmdbQuery'"
+                        :name="
+                          isDiscogs
+                            ? 'DiscogsQuery'
+                            : isBgg
+                              ? 'BggQuery'
+                              : isIgdb
+                                ? 'IgdbQuery'
+                                : 'TmdbQuery'
+                        "
                         type="search"
                         required
                         maxlength="200"
@@ -689,6 +882,7 @@ defineExpose({ openMovie, openGame })
                 <p v-if="searched && !results.length" role="status">{{ ct('noResults') }}</p>
                 <ul
                   v-if="results.length && (!selected || isCollection)"
+                  ref="searchResults"
                   class="tmdb-results"
                   :aria-label="ct('results')"
                 >
@@ -715,6 +909,11 @@ defineExpose({ openMovie, openGame })
                       }}</span>
                       <span
                         ><strong>{{ result.title }}</strong
+                        ><span v-if="'discogsId' in result" class="music-artist"
+                          >{{ result.artist }} · {{ result.formatDescription }} ·
+                          {{ result.country }} · {{ result.catalogNumber }} · #{{
+                            result.discogsId
+                          }}</span
                         ><span v-if="result.releaseDate" class="tmdb-result-year">{{
                           result.releaseDate.slice(0, 4)
                         }}</span
@@ -762,11 +961,15 @@ defineExpose({ openMovie, openGame })
                     {{ ct('previous') }}
                   </button>
                   <span>{{
-                    isIgdb || isBgg ? ct('page', { page }) : ct('page', { page, total: totalPages })
+                    isIgdb || isBgg || isDiscogs
+                      ? ct('page', { page })
+                      : ct('page', { page, total: totalPages })
                   }}</span>
                   <button
                     type="button"
-                    :disabled="(isIgdb || isBgg ? !hasNextPage : page >= totalPages) || saving"
+                    :disabled="
+                      (isIgdb || isBgg || isDiscogs ? !hasNextPage : page >= totalPages) || saving
+                    "
                     @click="search(page + 1)"
                   >
                     {{ ct('next') }}
@@ -789,7 +992,11 @@ defineExpose({ openMovie, openGame })
                     <ToolbarTooltip
                       v-if="coverUrl(selected)"
                       v-slot="{ describedby }"
-                      :text="t(`sourceMetadata.open${isBgg ? 'Bgg' : isIgdb ? 'Igdb' : 'Tmdb'}`)"
+                      :text="
+                        t(
+                          `sourceMetadata.open${isDiscogs ? 'Discogs' : isBgg ? 'Bgg' : isIgdb ? 'Igdb' : 'Tmdb'}`,
+                        )
+                      "
                       :disabled="!sourceUrl(selected)"
                       class="cover-tooltip catalog-cover-tooltip"
                     >
@@ -803,7 +1010,13 @@ defineExpose({ openMovie, openGame })
                           sourceUrl(selected)
                             ? t('sourceMetadata.openSource', {
                                 name: selected.title,
-                                source: isBgg ? 'BGG' : isIgdb ? 'IGDB' : 'TMDB',
+                                source: isDiscogs
+                                  ? 'Discogs'
+                                  : isBgg
+                                    ? 'BGG'
+                                    : isIgdb
+                                      ? 'IGDB'
+                                      : 'TMDB',
                               })
                             : undefined
                         "
@@ -817,7 +1030,8 @@ defineExpose({ openMovie, openGame })
                         />
                       </component>
                     </ToolbarTooltip>
-                    <Transition name="details-fade" mode="out-in">
+                    <strong v-if="wishlist">{{ selected.title }}</strong>
+                    <Transition v-else name="details-fade" mode="out-in">
                       <div
                         v-if="viewedResult"
                         :key="isCollection ? (viewedMemberId ?? 'single') : 'single'"
@@ -827,7 +1041,11 @@ defineExpose({ openMovie, openGame })
                         <p v-if="'yearPublished' in viewedResult && viewedResult.yearPublished">
                           {{ viewedResult.yearPublished }}
                         </p>
-                        <p>{{ viewedResult.overview.trim() || ct('noOverview') }}</p>
+                        <MusicDetails
+                          v-if="'discogsId' in viewedResult"
+                          :music="viewedResult as MusicMetadata"
+                        />
+                        <p v-else>{{ viewedResult.overview?.trim() || ct('noOverview') }}</p>
                         <p v-if="'groups' in viewedResult && viewedResult.groups?.length">
                           {{ t(isIgdb ? 'catalogGroups.franchise' : 'catalogGroups.movieSeries') }}:
                           {{ viewedResult.groups.map((group) => group.name).join(', ') }}
@@ -877,6 +1095,12 @@ defineExpose({ openMovie, openGame })
                           rel="noopener noreferrer"
                           >{{ ct('viewSource') }}</a
                         >
+                        <SourceClassifications :metadata="viewedResult" />
+                        <SourceRatings
+                          v-if="!isDiscogs"
+                          :ratings="viewedResult.ratings"
+                          :source="isIgdb ? 'IGDB' : isBgg ? 'BGG' : 'TMDB'"
+                        />
                       </div>
                     </Transition>
                   </div>
@@ -945,32 +1169,39 @@ defineExpose({ openMovie, openGame })
                           ><input v-model="name" name="Name" required maxlength="300"
                         /></label>
                         <TvFranchiseField
-                          v-if="mediaType === 2"
+                          v-if="mediaType === 2 && !wishlist"
                           v-model="tvFranchise"
                           :session-key="String(open)"
                         />
                         <ManualFranchiseField
-                          v-if="mediaType === 1 || isIgdb"
+                          v-if="(mediaType === 1 || isIgdb) && !wishlist"
                           ref="manualFranchiseField"
                           v-model="manualGroups"
                           :media-type="mediaType"
-                          :session-key="String(open)"
+                          :provider-groups="selected && 'groups' in selected ? selected.groups : []"
+                          :session-key="`${open}:${selected ? resultId(selected) : ''}`"
                         />
                         <label v-if="!isIgdb" class="item-form-field"
                           ><span>{{ t('itemForm.mediaFormat') }}</span
                           ><SelectControl>
                             <select v-model.number="format" name="MediaFormat">
                               <option
-                                v-for="option in isBgg ? boardGameFormats : mediaFormats"
+                                v-for="option in isDiscogs
+                                  ? musicFormats
+                                  : isBgg
+                                    ? boardGameFormats
+                                    : mediaFormats"
                                 :key="option.value"
                                 :value="option.value"
                               >
                                 {{
-                                  isBgg
-                                    ? t(option.label)
-                                    : option.value === otherOption
-                                      ? t('common.other')
-                                      : option.label
+                                  isDiscogs && option.value !== otherOption
+                                    ? t(`music.formats.${option.value}`)
+                                    : isBgg
+                                      ? t(option.label)
+                                      : option.value === otherOption
+                                        ? t('common.other')
+                                        : option.label
                                 }}
                               </option>
                             </select>
@@ -996,7 +1227,7 @@ defineExpose({ openMovie, openGame })
                               </select>
                             </SelectControl></label
                           >
-                          <label class="item-form-field"
+                          <label v-if="!wishlist" class="item-form-field"
                             ><span>{{ t('itemForm.store') }}</span
                             ><SelectControl>
                               <select
@@ -1026,16 +1257,17 @@ defineExpose({ openMovie, openGame })
                               </select>
                             </SelectControl></label
                           >
-                          <label class="item-form-checkbox">
+                          <label v-if="!wishlist" class="item-form-checkbox">
                             <input v-model="isPhysical" type="checkbox" name="IsPhysical" />
                             <span>{{ t('itemForm.isPhysical') }}</span>
                           </label>
                         </template>
                         <p v-if="loadingDetails" role="status">
-                          {{ isBgg ? ct('loadingDetails') : t('tvOwnership.loading') }}
+                          {{ isBgg || isDiscogs ? ct('loadingDetails') : t('tvOwnership.loading') }}
                         </p>
                         <TvSeasonOwnership
                           v-if="
+                            !wishlist &&
                             !isIgdb &&
                             !isCollection &&
                             mediaType === 2 &&
@@ -1050,6 +1282,7 @@ defineExpose({ openMovie, openGame })
                           :episode-count="selected.numberOfEpisodes"
                           :seasons="selected.seasons"
                         />
+                        <StarRating v-if="!wishlist" v-model="userRating" editable />
                         <label class="item-form-field"
                           ><span>{{ t('itemForm.info') }}</span
                           ><textarea v-model="info" name="Info" rows="3" maxlength="10000" />
@@ -1076,9 +1309,10 @@ defineExpose({ openMovie, openGame })
                   {{ t(saving ? 'itemForm.saving' : 'itemForm.add') }}
                 </button>
               </div>
-              <BggAttribution v-if="isBgg" /><IgdbAttribution v-else-if="isIgdb" /><TmdbAttribution
-                v-else
-              />
+              <DiscogsAttribution v-if="isDiscogs" />
+              <BggAttribution v-else-if="isBgg" /><IgdbAttribution
+                v-else-if="isIgdb"
+              /><TmdbAttribution v-else />
             </Dialog.Content>
           </Dialog.Positioner>
         </div>

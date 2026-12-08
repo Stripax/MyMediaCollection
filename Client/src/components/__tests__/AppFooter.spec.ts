@@ -24,11 +24,12 @@ describe('Application footer', () => {
           'https://www.themoviedb.org',
           'https://www.igdb.com',
           'https://boardgamegeek.com',
+          'https://www.discogs.com',
         ])
-        expect(wrapper.findAll('.service-credit-logo')).toHaveLength(3)
-        for (const source of ['tmdb', 'igdb', 'bgg'] as const)
+        expect(wrapper.findAll('.service-credit-logo')).toHaveLength(4)
+        for (const source of ['tmdb', 'igdb', 'bgg', 'discogs'] as const)
           expect(wrapper.text()).toContain(labels[source].attribution)
-        for (const service of ['TMDB', 'IGDB', 'BGG'])
+        for (const service of ['TMDB', 'IGDB', 'BGG', 'Discogs'])
           expect(wrapper.text()).toContain(
             `This product uses the ${service} API but is not endorsed or certified by ${service}.`,
           )

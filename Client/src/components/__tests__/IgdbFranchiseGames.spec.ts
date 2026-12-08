@@ -51,7 +51,7 @@ it('pages through games, retries the failed page, and opens an owned game by pro
   await flushPromises()
   expect(wrapper.get('[data-game-id="7"]').text()).toContain(fi.catalogGroups.owned)
   expect(wrapper.get('img').attributes('src')).toContain('/cover.jpg')
-  await wrapper.get('[data-game-id="7"] button').trigger('click')
+  await wrapper.get('[data-game-id="7"] .catalog-group-preview-name').trigger('click')
   expect(wrapper.emitted('select-owned')).toEqual([[20]])
   const nav = () => wrapper!.get('.catalog-group-pagination')
   expect(nav().findAll('button')[0]!.element).toHaveProperty('disabled', true)

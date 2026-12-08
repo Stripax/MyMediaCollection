@@ -2,6 +2,8 @@
 import { computed, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { CollectionSourceMetadata } from '../models/collection'
+import SourceRatings from './SourceRatings.vue'
+import SourceClassifications from './SourceClassifications.vue'
 
 const props = defineProps<{ metadata: CollectionSourceMetadata; mediaType: number }>()
 const { t, locale } = useI18n({ useScope: 'global' })
@@ -107,7 +109,11 @@ function formatDate(value: string, withTime = false) {
           <dd>{{ metadata.numberOfEpisodes ?? t('sourceMetadata.unknown') }}</dd>
         </div>
       </template>
-      <div v-if="metadata.fetchedAt" class="source-details-row">
+    </dl>
+    <SourceClassifications :metadata="metadata" />
+    <SourceRatings :ratings="metadata.ratings" :source="metadata.source" />
+    <dl v-if="metadata.fetchedAt" class="source-details-fetched">
+      <div class="source-details-row">
         <dt>{{ t('sourceMetadata.fetchedAt') }}</dt>
         <dd>
           <time :datetime="metadata.fetchedAt">{{ formatDate(metadata.fetchedAt, true) }}</time>

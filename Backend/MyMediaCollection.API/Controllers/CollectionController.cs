@@ -8,7 +8,7 @@ namespace MyMediaCollection.API.Controllers;
 
 [ApiController]
 [Route("api/collection")]
-public sealed class CollectionController(CollectionRepository repository, TmdbTitleService titles, IgdbSourceService sources, BggExpansionService expansions, CatalogGroupService groups, TmdbClient tmdb, ILogger<CollectionController> logger) : ControllerBase
+public sealed class CollectionController(CollectionRepository repository, TmdbTitleService titles, IgdbSourceService sources, BggExpansionService expansions, CatalogGroupService groups, CatalogRatingService ratings, TmdbClient tmdb, ILogger<CollectionController> logger) : ControllerBase
 {
     [HttpGet]
     [ProducesResponseType<IReadOnlyList<CollectionItem>>(StatusCodes.Status200OK)]
@@ -22,6 +22,7 @@ public sealed class CollectionController(CollectionRepository repository, TmdbTi
             if (await sources.EnsureUrlsAsync(items, cancellationToken)) items = await repository.GetAllAsync(cancellationToken);
             if (await expansions.EnsureDetailsAsync(items, cancellationToken)) items = await repository.GetAllAsync(cancellationToken);
             if (await groups.EnsureGroupsAsync(items, cancellationToken)) items = await repository.GetAllAsync(cancellationToken);
+            if (await ratings.EnsureAsync(items,cancellationToken)) items=await repository.GetAllAsync(cancellationToken);
             return Ok(items);
         }
         catch (SqliteException exception)

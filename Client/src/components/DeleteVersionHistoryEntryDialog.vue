@@ -4,6 +4,7 @@ import { nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ToolbarIcon from './ToolbarIcon.vue'
 import { snackbarElements, useSnackbar } from '../composables/useSnackbar'
+import { undoVersionHistoryDeleteAction } from '../composables/useUndoVersionHistoryDelete'
 
 const props = defineProps<{ entry: { id: number; versionNumber: string }; disabled?: boolean }>()
 const emit = defineEmits<{ deleted: [id: number]; busy: [value: boolean] }>()
@@ -14,7 +15,7 @@ const deleting = ref(false)
 const transitioning = ref(false)
 const error = ref('')
 const trigger = ref<{ $el: HTMLButtonElement } | null>(null)
-let deleted: { id: number; version: string } | undefined
+let deleted: { id: number; version: string; undoToken?: string } | undefined
 watch(open, (value) => {
   if (value) emit('busy', true)
 })
@@ -24,7 +25,15 @@ function finishClose() {
   emit('busy', false)
   nextTick(() => trigger.value?.$el.focus({ preventScroll: true }))
   if (!deleted) return
-  show('versionHistory.deleted', 'success', { version: deleted.version })
+  show(
+    'versionHistory.deleted',
+    'error',
+    { version: deleted.version },
+    undefined,
+    deleted.undoToken
+      ? undoVersionHistoryDeleteAction(deleted.id, deleted.undoToken, deleted.version)
+      : undefined,
+  )
   const id = deleted.id
   deleted = undefined
   emit('deleted', id)
@@ -37,14 +46,20 @@ async function remove() {
   error.value = ''
   const target = { id: props.entry.id, version: props.entry.versionNumber }
   try {
-    const response = await fetch(`/api/version-history/${target.id}`, { method: 'DELETE' })
+    const response = await fetch(`/api/version-history/${target.id}?undo=true`, {
+      method: 'DELETE',
+    })
     if (!response.ok) {
       error.value =
         response.status === 404 ? 'versionHistory.notFound' : 'versionHistory.deleteError'
       show(error.value, 'error')
       return
     }
-    deleted = target
+    const result = response.status === 204 ? null : await response.json()
+    deleted = {
+      ...target,
+      undoToken: typeof result?.undoToken === 'string' ? result.undoToken : undefined,
+    }
     open.value = false
   } catch {
     error.value = 'versionHistory.deleteError'

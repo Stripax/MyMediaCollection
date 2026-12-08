@@ -1245,13 +1245,13 @@ describe('Collection item dialog', () => {
       labels.itemForm.category,
       labels.mediaCollection.label,
       labels.itemForm.name,
-      labels.manualFranchises.label,
+      labels.manualFranchises.movie.label,
       labels.itemForm.mediaFormat,
       labels.itemForm.info,
     ])
     expect(
       dialog.findAll('select[name="MediaType"] option').map((option) => option.attributes('value')),
-    ).toEqual(['1', '2', '3', '4'])
+    ).toEqual(['1', '2', '3', '4', '5'])
     expect(
       dialog
         .findAll('select[name="MediaFormat"] option')
@@ -1259,6 +1259,7 @@ describe('Collection item dialog', () => {
     ).toEqual([
       ['1', 'DVD'],
       ['2', 'Blu-ray'],
+      ['6', '3D Blu-ray'],
       ['3', '4K UHD Blu-ray'],
       ['99', labels.common.other],
     ])
@@ -1605,7 +1606,9 @@ describe('Collection item dialog', () => {
         await dialog.get('input[name="Name"]').setValue('Lautapeli')
         await dialog.get('textarea[name="Info"]').setValue('Muistiinpanot')
       }
-      expect((dialog.get('select[name="MediaFormat"]').element as HTMLSelectElement).value).toBe('')
+      expect((dialog.get('select[name="MediaFormat"]').element as HTMLSelectElement).value).toBe(
+        item ? '' : '4',
+      )
       expect(dialog.find('select[name="Platform"]').exists()).toBe(false)
       expect(
         dialog.findAll('label > span:not(.select-control)').map((label) => label.text()),
@@ -1652,6 +1655,7 @@ describe('Collection item dialog', () => {
         ['99', labels.gameTypes.otherGame],
       ])
       await dialog.get('input[name="Name"]').setValue('New tabletop game')
+      await dialog.get('select[name="MediaFormat"]').setValue('')
       await dialog.get('form').trigger('submit')
       expect(request).not.toHaveBeenCalled()
       expect(dialog.get('[role="alert"]').text()).toBe(labels.itemForm.gameTypeRequired)

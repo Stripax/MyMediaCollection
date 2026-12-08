@@ -113,11 +113,11 @@ describe('BGG import', () => {
       await vi.waitFor(() =>
         expect(wrapper!.findAll('button.collection-name-button')).toHaveLength(1),
       )
-      const tag = wrapper.get('button.bgg-required-game-badge')
-      expect(tag.text()).toBe('CATAN')
+      const tag = wrapper.get('button.bgg-required-game-open')
+      expect(wrapper.get('button.bgg-required-game-badge').text()).toBe('CATAN')
       expect(tag.attributes('aria-haspopup')).toBe('dialog')
       expect(tag.attributes('href')).toBeUndefined()
-      const external = wrapper.get('a.bgg-required-game-badge')
+      const external = wrapper.get('a.bgg-required-game-open')
       expect(external.attributes('href')).toBe('https://boardgamegeek.com/boardgame/18')
       expect(external.attributes('target')).toBe('_blank')
       await tag.trigger('click')

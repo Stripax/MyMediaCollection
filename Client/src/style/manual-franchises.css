@@ -25,3 +25,31 @@
   border: 0;
   background: transparent;
 }
+.movie-series-label {
+  display: block;
+  margin-bottom: 0.5rem;
+  font-weight: 600;
+}
+.movie-series-control {
+  position: relative;
+}
+.movie-series-control input {
+  width: 100%;
+  padding-right: 3rem;
+}
+.movie-series-trigger {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 3rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+}
+.movie-series-trigger[data-state='open'] .select-control-arrow {
+  transform: translateY(-50%) rotate(180deg);
+}
+.movie-series-status {
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+}

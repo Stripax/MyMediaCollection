@@ -2,6 +2,12 @@ namespace MyMediaCollection.API.Models;
 
 public sealed record CollectionSourceMetadata
 {
+    public CatalogClassifications? Classifications { get; init; }
+    public IReadOnlyDictionary<string, CatalogClassifications>? LocalizedClassifications { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public SourceRating? Ratings { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? RatingsFetchedAt { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<CatalogGroup>? Groups { get; init; }
     public string Source { get; init; } = "";

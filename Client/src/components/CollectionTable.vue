@@ -3,7 +3,12 @@ import '../style/collection-actions.css'
 import CollectionInfoDialog from './CollectionInfoDialog.vue'
 import CollectionFilters from './CollectionFilters.vue'
 import CollectionPagination from './CollectionPagination.vue'
-import { useCollectionFilters } from '../composables/useCollectionFilters'
+import {
+  useCollectionFilters,
+  type CollectionFilters as FilterValues,
+} from '../composables/useCollectionFilters'
+import { baseGameFilterKey } from '../models/baseGameFilter'
+import FilterTag from './FilterTag.vue'
 import { computed, nextTick, onBeforeUnmount, ref, watch, type ComponentPublicInstance } from 'vue'
 import { useI18n } from 'vue-i18n'
 import CollectionItemDialog from './CollectionItemDialog.vue'
@@ -17,12 +22,21 @@ import {
   itemSourceName,
   itemSourceTooltip,
 } from '../models/itemSources'
+import CatalogImportDialog from './CatalogImportDialog.vue'
 import BggImportDialog from './BggImportDialog.vue'
 import BggAttribution from './BggAttribution.vue'
+import DiscogsAttribution from './DiscogsAttribution.vue'
 import ToolbarTooltip from './ToolbarTooltip.vue'
 import GamePlatformBadge from './GamePlatformBadge.vue'
+import GameCopyTypeBadges from './GameCopyTypeBadges.vue'
 import MediaFormatBadges from './MediaFormatBadges.vue'
 import CatalogGroupBadges from './CatalogGroupBadges.vue'
+import CatalogGroupActions from './CatalogGroupActions.vue'
+import CollectionRatings from './CollectionRatings.vue'
+import CollectionTagScroller from './CollectionTagScroller.vue'
+import GenreBadges from './GenreBadges.vue'
+import { musicArtistKey } from '../models/music'
+import { classificationOptions } from '../models/classifications'
 import { catalogGroupKey, itemCatalogGroups, type CatalogGroup } from '../models/catalogGroups'
 import IgdbImportDialog from './IgdbImportDialog.vue'
 import IgdbAttribution from './IgdbAttribution.vue'
@@ -59,7 +73,7 @@ function readPageSize(): CollectionPageSize {
   try {
     const saved = localStorage.getItem('mmc-page-size')
     if (saved === 'all') return 'all'
-    if (saved === '10' || saved === '20' || saved === '30')
+    if (saved === '10' || saved === '20' || saved === '30' || saved === '50')
       return Number(saved) as CollectionPageSize
   } catch {
     // Keep pagination usable when browser storage is unavailable.
@@ -104,6 +118,33 @@ const {
   reset: resetFilters,
   matches: matchesFilters,
 } = useCollectionFilters(() => props.category)
+function toggleTag<K extends keyof FilterValues>(field: K, value: FilterValues[K]) {
+  filters[field] = filters[field] === value ? ('' as FilterValues[K]) : value
+}
+function platformTagSelected(
+  platform: number | null | undefined,
+  store: number | null | undefined,
+) {
+  return filters.platform === (platform ?? 'unknown') && (store == null || filters.store === store)
+}
+function togglePlatformTag(platform: number | null | undefined, store: number | null | undefined) {
+  const selected = platformTagSelected(platform, store)
+  filters.platform = selected ? '' : (platform ?? 'unknown')
+  if (store != null) filters.store = selected ? '' : store
+}
+const availableBaseGames = computed(() =>
+  [
+    ...new Map(
+      props.items
+        .filter((item) => item.mediaType === 4)
+        .flatMap(boardGameParents)
+        .map((game) => [
+          baseGameFilterKey(game),
+          { value: baseGameFilterKey(game), label: game.name },
+        ]),
+    ).values(),
+  ].sort((a, b) => a.label.localeCompare(b.label, locale.value)),
+)
 const selectedGroup = ref<CatalogGroup | null>(null)
 const groupItemId = ref<number | null>(null)
 const groupEditor = ref<InstanceType<typeof CollectionItemDialog> | null>(null)
@@ -127,6 +168,22 @@ const availableGroups = computed(() => {
     (a, b) => a.name.localeCompare(b.name, locale.value),
   )
 })
+const availableClassifications = computed(() => ({
+  genres: classificationOptions(props.items, 'genres', locale.value, filterMediaType.value),
+  topics: classificationOptions(props.items, 'topics', locale.value, filterMediaType.value),
+  mechanics: classificationOptions(props.items, 'mechanics', locale.value, filterMediaType.value),
+}))
+const availableArtists = computed(() =>
+  [
+    ...new Map(
+      props.items
+        .filter((item) => item.mediaType === 5 && item.music?.artist.trim())
+        .map((item) => [musicArtistKey(item.music!.artist), item.music!.artist.trim()]),
+    ),
+  ]
+    .map(([value, label]) => ({ value, label }))
+    .sort((a, b) => a.label.localeCompare(b.label, locale.value)),
+)
 async function openGroup(group: CatalogGroup, trigger: HTMLElement, itemId: number) {
   selectedGroup.value = group
   groupItemId.value = itemId
@@ -136,6 +193,7 @@ async function openGroup(group: CatalogGroup, trigger: HTMLElement, itemId: numb
 const tableElement = ref<HTMLTableElement | null>(null)
 const highlights = new Map<number, { row: HTMLElement; timer: ReturnType<typeof setTimeout> }>()
 const editedFields: (keyof CollectionItem)[] = [
+  'userRating',
   'name',
   'versions',
   'mediaFormat',
@@ -248,6 +306,28 @@ function itemChanged() {
 const { t, locale } = useI18n({ useScope: 'global' })
 const nameSort = ref<'ascending' | 'descending' | null>(null)
 const categorySort = ref<'ascending' | 'descending' | null>(null)
+const ratingSort = ref<{ kind: 'provider' | 'own'; direction: 'ascending' | 'descending' } | null>(
+  null,
+)
+function ratingSortAction(kind: 'provider' | 'own') {
+  const next =
+    ratingSort.value?.kind !== kind
+      ? 'Descending'
+      : ratingSort.value.direction === 'descending'
+        ? 'Ascending'
+        : 'Default'
+  return t(`ratings.sort${kind === 'provider' ? 'Provider' : 'Own'}${next}`)
+}
+function toggleRatingSort(kind: 'provider' | 'own') {
+  nameSort.value = null
+  categorySort.value = null
+  ratingSort.value =
+    ratingSort.value?.kind !== kind
+      ? { kind, direction: 'descending' }
+      : ratingSort.value.direction === 'descending'
+        ? { kind, direction: 'ascending' }
+        : null
+}
 const nextCategorySortAction = computed(() =>
   categorySort.value === 'ascending'
     ? 'collection.sortCategoryDescending'
@@ -276,6 +356,7 @@ const sortCollator = computed(
     }),
 )
 function toggleNameSort() {
+  ratingSort.value = null
   categorySort.value = null
   nameSort.value =
     nameSort.value === 'ascending'
@@ -285,6 +366,7 @@ function toggleNameSort() {
         : 'ascending'
 }
 function toggleCategorySort() {
+  ratingSort.value = null
   nameSort.value = null
   categorySort.value =
     categorySort.value === 'ascending'
@@ -301,6 +383,22 @@ const filteredItems = computed(() => {
         name.normalize('NFC').toLowerCase().includes(normalizedQuery.value),
       ),
   )
+  if (ratingSort.value) {
+    const { kind, direction } = ratingSort.value
+    const score = (item: CollectionItem) => {
+      if (kind === 'own') return item.userRating ?? null
+      const rating = item.mediaType === 5 ? item.music?.ratings : item.sourceMetadata?.ratings
+      return rating?.average != null && rating.scale > 0 ? rating.average / rating.scale : null
+    }
+    return filtered.sort((a, b) => {
+      const first = score(a),
+        second = score(b)
+      if (first === null) return second === null ? 0 : 1
+      if (second === null) return -1
+      if (Math.abs(first - second) < 1e-10) return 0
+      return (direction === 'ascending' ? 1 : -1) * (first - second)
+    })
+  }
   const sort = nameSort.value ?? categorySort.value
   if (!sort) return filtered
   const direction = sort === 'ascending' ? 1 : -1
@@ -340,7 +438,7 @@ watch(pageSize, () => {
   currentPage.value = 1
   startRowsChange()
 })
-watch([normalizedQuery, () => ({ ...filters }), nameSort, categorySort], () => {
+watch([normalizedQuery, () => ({ ...filters }), nameSort, categorySort, ratingSort], () => {
   currentPage.value = 1
 })
 watch(pageCount, (count) => {
@@ -475,17 +573,25 @@ function finishRowLeave(element: Element) {
           v-if="category === 'all' || category === 'boardGames'"
           @saved="itemChanged"
         />
+        <CatalogImportDialog
+          v-if="category === 'all' || category === 'music'"
+          category="music"
+          source="discogs"
+          @saved="itemChanged"
+        />
       </div>
     </section>
     <section class="collection-search-section" :aria-label="t('collection.searchSectionTitle')">
       <h2 class="collection-section-heading">{{ t('collection.searchSectionTitle') }}</h2>
       <CollectionFilters
-        v-model:page-size="pageSize"
         :model-value="filters"
         :all-categories="category === 'all'"
         :media-type="filterMediaType"
         :active="filtersActive"
         :groups="availableGroups"
+        :classifications="availableClassifications"
+        :base-games="availableBaseGames"
+        :artists="availableArtists"
         @update:model-value="Object.assign(filters, $event)"
         @reset="resetFilters"
       >
@@ -588,6 +694,63 @@ function finishRowLeave(element: Element) {
               </ToolbarTooltip>
             </th>
             <th
+              scope="col"
+              class="collection-ratings-column"
+              :aria-sort="ratingSort?.direction ?? 'none'"
+            >
+              <span class="rating-sort-heading"
+                >{{ t('ratings.title') }}
+                <ToolbarTooltip
+                  v-for="kind in ['provider', 'own'] as const"
+                  :key="kind"
+                  v-slot="{ describedby }"
+                  :text="ratingSortAction(kind)"
+                  class="collection-sort-tooltip rating-sort-tooltip"
+                >
+                  <button
+                    type="button"
+                    class="rating-sort-button"
+                    :data-rating-sort="kind"
+                    :aria-label="ratingSortAction(kind)"
+                    :aria-describedby="describedby"
+                    :aria-pressed="ratingSort?.kind === kind"
+                    @click="toggleRatingSort(kind)"
+                  >
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.75"
+                      aria-hidden="true"
+                    >
+                      <template v-if="kind === 'provider'">
+                        <circle cx="12" cy="12" r="9" />
+                        <ellipse cx="12" cy="12" rx="4" ry="9" />
+                        <path d="M3 12h18" />
+                      </template>
+                      <template v-else>
+                        <circle cx="12" cy="7" r="4" />
+                        <path d="M4 22v-3a8 8 0 0 1 16 0v3" />
+                      </template>
+                    </svg>
+                    <svg
+                      v-if="ratingSort?.kind === kind"
+                      class="rating-sort-direction"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      aria-hidden="true"
+                    >
+                      <path
+                        :d="ratingSort.direction === 'ascending' ? 'm6 15 6-6 6 6' : 'm6 9 6 6 6-6'"
+                      />
+                    </svg>
+                  </button>
+                </ToolbarTooltip>
+              </span>
+            </th>
+            <th
               v-if="tableCategory === 'all'"
               class="collection-category"
               scope="col"
@@ -621,9 +784,6 @@ function finishRowLeave(element: Element) {
                   </svg>
                 </button>
               </ToolbarTooltip>
-            </th>
-            <th v-if="tableCategory === 'videoGames'" class="collection-copy-type" scope="col">
-              {{ t('collection.copyType') }}
             </th>
             <th scope="col">{{ t('collection.actions') }}</th>
           </tr>
@@ -678,91 +838,177 @@ function finishRowLeave(element: Element) {
                 </ToolbarTooltip>
                 <span v-else class="collection-cover-placeholder" aria-hidden="true" />
                 <div class="collection-name-label">
-                  <button
-                    type="button"
-                    class="collection-name-button"
-                    :title="displayItemName(item, locale)"
-                    :aria-label="t('collection.editItem', { name: displayItemName(item, locale) })"
-                    aria-haspopup="dialog"
-                    @click="editItem(item.id, $event)"
-                  >
-                    {{ displayItemName(item, locale) }}
-                  </button>
-                  <MediaFormatBadges
-                    v-if="item.mediaType === 1 || item.mediaType === 2"
-                    :item="item"
-                  />
-                  <div v-if="item.mediaType === 3" class="collection-platform-badges">
-                    <GamePlatformBadge
-                      v-for="version in itemVersions(item)"
-                      :key="version.id"
-                      :platform="version.platform"
-                      :store="version.store"
+                  <div class="collection-name-heading">
+                    <button
+                      type="button"
+                      class="collection-name-button"
+                      :title="displayItemName(item, locale)"
+                      :aria-label="
+                        t('collection.editItem', { name: displayItemName(item, locale) })
+                      "
+                      aria-haspopup="dialog"
+                      @click="editItem(item.id, $event)"
+                    >
+                      {{ displayItemName(item, locale) }}
+                    </button>
+                    <CatalogGroupActions
+                      :groups="itemCatalogGroups(item)"
+                      @select="(group, trigger) => openGroup(group, trigger, item.id)"
                     />
                   </div>
-                  <CatalogGroupBadges
-                    :groups="itemCatalogGroups(item)"
-                    @select="(group, trigger) => openGroup(group, trigger, item.id)"
-                  />
-                  <div v-if="item.mediaType === 4" class="bgg-item-badges">
-                    <span
-                      v-if="formatLabel(item)"
-                      class="bgg-format-badge"
-                      :data-game-format="item.mediaFormat"
-                      :aria-label="`${t('itemForm.gameType')}: ${formatLabel(item)}`"
-                      >{{ formatLabel(item) }}</span
-                    >
-                    <span
-                      v-if="boardGameKind(item) !== undefined"
-                      :class="
-                        boardGameKind(item) === 2
-                          ? 'bgg-expansion-badge'
-                          : boardGameKind(item) === 1
-                            ? 'bgg-base-game-badge'
-                            : 'bgg-other-game-badge'
-                      "
-                      >{{
-                        t(
+                  <CollectionTagScroller>
+                    <MediaFormatBadges
+                      v-if="item.mediaType === 1 || item.mediaType === 2 || item.mediaType === 5"
+                      :item="item"
+                      :filters="filters"
+                      @select="toggleTag"
+                    />
+                    <FilterTag
+                      v-if="item.mediaType === 5 && item.music?.artist.trim()"
+                      class="music-artist-badge"
+                      :name="item.music.artist.trim()"
+                      :aria-label="`${t('music.artist')}: ${item.music.artist.trim()}`"
+                      :selected="filters.artist === musicArtistKey(item.music.artist)"
+                      @select="toggleTag('artist', musicArtistKey(item.music.artist))"
+                    />
+                    <div v-if="item.mediaType === 3" class="collection-platform-badges">
+                      <GamePlatformBadge
+                        v-for="version in itemVersions(item)"
+                        :key="version.id"
+                        :platform="version.platform"
+                        :store="version.isPhysical ? null : version.store"
+                        :selected="
+                          platformTagSelected(
+                            version.platform,
+                            version.isPhysical ? null : version.store,
+                          )
+                        "
+                        @select="
+                          togglePlatformTag(
+                            version.platform,
+                            version.isPhysical ? null : version.store,
+                          )
+                        "
+                      />
+                    </div>
+                    <GameCopyTypeBadges
+                      v-if="item.mediaType === 3"
+                      :item="item"
+                      :selected="filters.copyType"
+                      @select="toggleTag('copyType', $event)"
+                    />
+                    <CatalogGroupBadges
+                      :groups="itemCatalogGroups(item)"
+                      :selected="filters.group"
+                      @filter="toggleTag('group', $event)"
+                    />
+                    <GenreBadges
+                      :item="item"
+                      :selected="filters.genres"
+                      @select="toggleTag('genres', $event)"
+                    />
+                    <div v-if="item.mediaType === 4" class="bgg-item-badges">
+                      <FilterTag
+                        v-if="formatLabel(item)"
+                        class="bgg-format-badge"
+                        :data-game-format="item.mediaFormat"
+                        :aria-label="`${t('itemForm.gameType')}: ${formatLabel(item)}`"
+                        :name="formatLabel(item) ?? ''"
+                        :selected="filters.gameType === (item.mediaFormat ?? 'unknown')"
+                        @select="toggleTag('gameType', item.mediaFormat ?? 'unknown')"
+                      />
+                      <FilterTag
+                        v-if="boardGameKind(item) !== undefined"
+                        :class="
                           boardGameKind(item) === 2
-                            ? 'bgg.expansion'
+                            ? 'bgg-expansion-badge'
                             : boardGameKind(item) === 1
-                              ? 'bgg.baseGame'
-                              : 'common.other',
-                        )
-                      }}</span
-                    >
-                    <template v-if="boardGameKind(item) === 2 || boardGameKind(item) === 99">
-                      <component
-                        :is="ownedRequiredGame(game) ? 'button' : game.bggId ? 'a' : 'span'"
-                        v-for="game in requiredGameTags(item)"
-                        :key="game.collectionItemId ?? game.bggId ?? game.name"
-                        class="bgg-required-game-badge"
-                        :type="ownedRequiredGame(game) ? 'button' : undefined"
-                        :href="
-                          ownedRequiredGame(game) || !game.bggId
-                            ? undefined
-                            : `https://boardgamegeek.com/boardgame/${game.bggId}`
+                              ? 'bgg-base-game-badge'
+                              : 'bgg-other-game-badge'
                         "
-                        :target="ownedRequiredGame(game) || !game.bggId ? undefined : '_blank'"
-                        :rel="
-                          ownedRequiredGame(game) || !game.bggId ? undefined : 'noopener noreferrer'
+                        :name="
+                          t(
+                            boardGameKind(item) === 2
+                              ? 'bgg.expansion'
+                              : boardGameKind(item) === 1
+                                ? 'bgg.baseGame'
+                                : 'common.other',
+                          )
                         "
-                        :aria-haspopup="ownedRequiredGame(game) ? 'dialog' : undefined"
-                        :aria-label="
-                          ownedRequiredGame(game)
-                            ? t('collection.editItem', { name: game.name })
-                            : game.bggId
-                              ? t('sourceMetadata.openSource', { name: game.name, source: 'BGG' })
-                              : undefined
-                        "
-                        @click="editRequiredGame(game, $event)"
-                        >{{ game.name }}</component
-                      >
-                    </template>
-                  </div>
+                        :selected="filters.boardKind === boardGameKind(item)"
+                        @select="toggleTag('boardKind', boardGameKind(item) ?? 'unknown')"
+                      />
+                      <template v-if="boardGameKind(item) === 2 || boardGameKind(item) === 99">
+                        <span
+                          v-for="game in requiredGameTags(item)"
+                          :key="game.collectionItemId ?? game.bggId ?? game.name"
+                          class="bgg-required-game-entry"
+                        >
+                          <FilterTag
+                            class="bgg-required-game-badge"
+                            :name="game.name"
+                            :selected="filters.baseGame === baseGameFilterKey(game)"
+                            @select="toggleTag('baseGame', baseGameFilterKey(game))"
+                          />
+                          <ToolbarTooltip
+                            v-if="ownedRequiredGame(game) || game.bggId"
+                            v-slot="{ describedby }"
+                            :text="
+                              ownedRequiredGame(game)
+                                ? t('collection.editItem', { name: game.name })
+                                : t('sourceMetadata.openSource', { name: game.name, source: 'BGG' })
+                            "
+                            portal
+                          >
+                            <component
+                              :is="ownedRequiredGame(game) ? 'button' : 'a'"
+                              class="tag-details-button bgg-required-game-open"
+                              :aria-describedby="describedby"
+                              :type="ownedRequiredGame(game) ? 'button' : undefined"
+                              :href="
+                                ownedRequiredGame(game) || !game.bggId
+                                  ? undefined
+                                  : `https://boardgamegeek.com/boardgame/${game.bggId}`
+                              "
+                              :target="
+                                ownedRequiredGame(game) || !game.bggId ? undefined : '_blank'
+                              "
+                              :rel="
+                                ownedRequiredGame(game) || !game.bggId
+                                  ? undefined
+                                  : 'noopener noreferrer'
+                              "
+                              :aria-haspopup="ownedRequiredGame(game) ? 'dialog' : undefined"
+                              :aria-label="
+                                ownedRequiredGame(game)
+                                  ? t('collection.editItem', { name: game.name })
+                                  : game.bggId
+                                    ? t('sourceMetadata.openSource', {
+                                        name: game.name,
+                                        source: 'BGG',
+                                      })
+                                    : undefined
+                              "
+                              @click="editRequiredGame(game, $event)"
+                              ><svg
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="1.75"
+                                aria-hidden="true"
+                              >
+                                <circle cx="12" cy="12" r="9" />
+                                <path d="M12 11v6m0-10v1" /></svg
+                            ></component>
+                          </ToolbarTooltip>
+                        </span>
+                      </template>
+                    </div>
+                  </CollectionTagScroller>
                 </div>
               </div>
             </td>
+            <td class="collection-ratings-column"><CollectionRatings :item="item" /></td>
             <td v-if="tableCategory === 'all'" class="collection-category">
               <ToolbarTooltip
                 v-if="mediaCategories.some((category) => category.value === item.mediaType)"
@@ -781,23 +1027,6 @@ function finishRowLeave(element: Element) {
               </ToolbarTooltip>
               <span v-else>{{ categoryLabel(item.mediaType) }}</span>
             </td>
-            <td v-if="tableCategory === 'videoGames'" class="collection-copy-type">
-              {{
-                [
-                  ...new Set(
-                    itemVersions(item).map((version) =>
-                      t(
-                        version.isPhysical === true
-                          ? 'collection.physicalCopy'
-                          : version.isPhysical === false
-                            ? 'collection.digitalCopy'
-                            : 'collection.unknownCopy',
-                      ),
-                    ),
-                  ),
-                ].join(' / ')
-              }}
-            </td>
             <td class="collection-actions-cell">
               <div class="collection-row-actions">
                 <CollectionInfoDialog :item="item" />
@@ -812,10 +1041,7 @@ function finishRowLeave(element: Element) {
             </td>
           </tr>
           <tr v-if="!visibleItems.length && !rowsChanging && !loading && !error" key="empty">
-            <td
-              :colspan="tableCategory === 'all' || tableCategory === 'videoGames' ? 3 : 2"
-              class="collection-empty"
-            >
+            <td :colspan="tableCategory === 'all' ? 4 : 3" class="collection-empty">
               {{
                 t(
                   normalizedQuery || filtersActive
@@ -834,7 +1060,7 @@ function finishRowLeave(element: Element) {
       v-if="filteredItems.length && !error"
       :page="currentPage"
       :page-count="pageCount"
-      :page-size="pageSize"
+      v-model:page-size="pageSize"
       :total="filteredItems.length"
       :disabled="loading"
       @change="changePage"
@@ -864,6 +1090,7 @@ function finishRowLeave(element: Element) {
     />
     <IgdbAttribution v-if="filteredItems.some((item) => item.igdbId)" />
     <BggAttribution v-if="filteredItems.some((item) => item.bggId)" />
+    <DiscogsAttribution v-if="filteredItems.some((item) => item.music?.discogsId)" />
   </section>
 </template>
 

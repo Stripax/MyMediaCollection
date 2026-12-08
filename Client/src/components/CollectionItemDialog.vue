@@ -1,8 +1,17 @@
 <script setup lang="ts">
+import MusicFields from './MusicFields.vue'
+import MusicDetails from './MusicDetails.vue'
+import { emptyMusic } from '../models/music'
 import SelectControl from './SelectControl.vue'
+import type { WishlistEntry } from '../models/wishlist'
+import { readCollectionDefaults } from '../models/collectionDefaults'
+import StarRating from './StarRating.vue'
 import TvFranchiseField from './TvFranchiseField.vue'
 import ManualFranchiseField from './ManualFranchiseField.vue'
 import LinkFranchiseItem from './LinkFranchiseItem.vue'
+import CollectionDragHandle from './CollectionDragHandle.vue'
+import { useCatalogGroupReorder } from '../composables/useCatalogGroupReorder'
+import { catalogGroupKey, manualGroupTextKey } from '../models/catalogGroups'
 import { useAnimatedHeight } from '../composables/useAnimatedHeight'
 import DeleteCollectionVersionDialog from './DeleteCollectionVersionDialog.vue'
 import { Dialog } from '@ark-ui/vue/dialog'
@@ -43,6 +52,7 @@ import {
   versionFormats,
   mediaCategories as mediaTypes,
   mediaFormats,
+  musicFormats,
   boardGameFormats,
   gamePlatforms,
   gameStoreOptions,
@@ -63,6 +73,7 @@ const props = withDefaults(
     item?: CollectionItem
     category?: CollectionCategory
     hideTrigger?: boolean
+    nested?: boolean
     items?: CollectionItem[]
     group?: CatalogGroup
     relatedItems?: CollectionItem[]
@@ -75,6 +86,21 @@ const emit = defineEmits<{
   'select-related': [id: number]
   'edit-item': [id: number, target: HTMLElement]
 }>()
+const {
+  items: orderedRelatedItems,
+  list: relatedList,
+  draggedIndex: relatedDraggedIndex,
+  dropIndex: relatedDropIndex,
+  start: startRelatedDrag,
+  over: overRelatedDrag,
+  drop: dropRelated,
+  end: endRelatedDrag,
+  move: moveRelated,
+} = useCatalogGroupReorder(
+  () => props.relatedItems,
+  () => (props.group ? `${catalogGroupKey(props.group)}:owned` : null),
+  (item) => item.id,
+)
 const tvFranchise = ref<TvFranchiseSelection>({})
 const manualGroups = ref<ManualGroupSelection[]>([])
 const manualFranchiseField = ref<InstanceType<typeof ManualFranchiseField> | null>(null)
@@ -87,11 +113,20 @@ function catalogImported() {
   catalogPreview.value = null
   emit('saved')
 }
+const music = ref(emptyMusic())
 const form = reactive({ MediaType: 1, Name: '', MediaFormat: 1, Info: '' })
+const userRating = ref<number | null>(null)
 watch(
   () => form.MediaType,
   () => {
     if (!props.item) manualGroups.value = []
+    if (form.MediaType === 5 && !musicFormats.some((option) => option.value === form.MediaFormat))
+      form.MediaFormat = readCollectionDefaults().musicFormat ?? 7
+    else if (
+      [1, 2].includes(form.MediaType) &&
+      !mediaFormats.some((option) => option.value === form.MediaFormat)
+    )
+      form.MediaFormat = readCollectionDefaults().mediaFormat
   },
 )
 const selectedVersion = ref(0)
@@ -206,11 +241,14 @@ const savedPlatform = computed(() =>
   ),
 )
 const isPcGame = computed(() => isVideoGame.value && selectedPlatform.value === pcPlatform)
-const hasMediaFormat = computed(() => form.MediaType === 1 || form.MediaType === 2)
+const hasMediaFormat = computed(
+  () => form.MediaType === 1 || form.MediaType === 2 || form.MediaType === 5,
+)
 const formCategory = computed(
   () => mediaTypes.find((type) => type.value === form.MediaType)?.id ?? 'all',
 )
 const open = ref(false)
+const transferWishId = ref<number | null>(null)
 const saving = ref(false)
 const error = ref('')
 const errorParams = ref<Record<string, string>>({})
@@ -282,7 +320,11 @@ function finishClose() {
 }
 
 function optionLabel(option: { value: number; label: string }) {
-  return option.value === otherOption ? t('common.other') : option.label
+  return form.MediaType === 5 && option.value !== otherOption
+    ? t(`music.formats.${option.value}`)
+    : option.value === otherOption
+      ? t('common.other')
+      : option.label
 }
 
 function addTmdbMember(member: TmdbResult) {
@@ -298,6 +340,9 @@ function addTmdbMember(member: TmdbResult) {
       tmdbId: member.tmdbId,
       posterPath: member.posterPath,
       sourceMetadata: {
+        classifications: member.classifications,
+        localizedClassifications: member.localizedClassifications,
+        ratings: member.ratings,
         source: 'TMDB',
         title: member.title,
         originalTitle: member.originalTitle,
@@ -316,6 +361,9 @@ function addTmdbMember(member: TmdbResult) {
 }
 
 function prepareForm() {
+  transferWishId.value = null
+  const defaults = readCollectionDefaults()
+  userRating.value = props.item?.userRating ?? null
   manualGroups.value = props.item?.manualGroups?.map((group) => ({ ...group })) ?? []
   catalogPreview.value = null
   tvFranchise.value = props.item?.tvFranchise ? { id: props.item.tvFranchise.id } : {}
@@ -350,24 +398,31 @@ function prepareForm() {
   returnFocusTarget.value = null
   dismissMessage(error.value)
   error.value = ''
-  selectedPlatform.value = props.item?.platform ?? ''
+  selectedPlatform.value = props.item ? (props.item.platform ?? '') : defaults.gamePlatform
   selectedStore.value = props.item?.isPhysical ? '' : (props.item?.store ?? '')
-  isPhysical.value = props.item?.isPhysical ?? false
+  isPhysical.value = props.item ? (props.item.isPhysical ?? false) : defaults.isPhysical
   selectedBoardFormat.value =
     props.item?.mediaType === 4 &&
     boardGameFormats.some((format) => format.value === props.item?.mediaFormat)
       ? props.item.mediaFormat!
-      : ''
+      : props.item
+        ? ''
+        : defaults.boardGameFormat
   if (props.item) {
     Object.assign(form, {
-      Name: displayItemName(props.item, locale.value),
+      Name:
+        props.item.mediaType === 5 ? props.item.name : displayItemName(props.item, locale.value),
       MediaType: props.item.mediaType,
       MediaFormat: props.item.mediaFormat ?? '',
       Info: props.item.info ?? '',
     })
   } else {
     form.MediaType = mediaTypes.find((type) => type.id === props.category)?.value ?? 1
+    form.MediaFormat = form.MediaType === 5 ? (defaults.musicFormat ?? 7) : defaults.mediaFormat
   }
+  music.value = props.item?.music
+    ? structuredClone(JSON.parse(JSON.stringify(props.item.music)))
+    : emptyMusic()
   initialName.value = form.Name
 }
 
@@ -391,7 +446,7 @@ watch(
 async function save() {
   if (saving.value || catalogPreview.value || props.group) return
   if (!addingVersion.value && manualFranchiseField.value?.commit() === false) {
-    reportError('manualFranchises.nameRequired')
+    reportError(manualGroupTextKey(form.MediaType, 'nameRequired'))
     return
   }
   dismissMessage(error.value)
@@ -445,8 +500,13 @@ async function save() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ...form,
+          ...(transferWishId.value ? { WishlistId: transferWishId.value } : {}),
+          ...(!addingVersion.value && (userRating.value !== null || props.item?.userRating != null)
+            ? { UserRating: userRating.value, ClearUserRating: userRating.value === null }
+            : {}),
           ...(props.item && selectedVersion.value > 0 ? { VersionId: selectedVersion.value } : {}),
           Name: requestedName,
+          ...(form.MediaType === 5 ? { Music: { ...music.value, title: requestedName } } : {}),
           ...(form.MediaType === 2 &&
           !addingVersion.value &&
           (Object.keys(tvFranchise.value).length || props.item?.tvFranchise)
@@ -546,7 +606,21 @@ function openEditor(target: HTMLElement) {
   open.value = true
 }
 
-defineExpose({ openEditor })
+function openWish(entry: WishlistEntry, target?: HTMLElement) {
+  if (open.value || saving.value) return
+  prepareForm()
+  returnFocusTarget.value = target ?? null
+  form.Name = entry.name
+  form.MediaType = entry.mediaType
+  form.MediaFormat = entry.mediaFormat ?? 1
+  form.Info = entry.info ?? ''
+  selectedPlatform.value = entry.platform ?? ''
+  selectedBoardFormat.value = entry.mediaFormat ?? ''
+  isCollection.value = false
+  transferWishId.value = entry.id
+  open.value = true
+}
+defineExpose({ openEditor, openWish })
 
 function reportError(message: string, params: Record<string, string> = {}) {
   error.value = message
@@ -607,7 +681,13 @@ function reportError(message: string, params: Record<string, string> = {}) {
         @after-leave="finishClose"
         @leave-cancelled="transitioning = false"
       >
-        <div v-show="open" class="item-dialog-layer" :inert="!open" :aria-hidden="!open">
+        <div
+          v-if="!nested || open"
+          v-show="open"
+          class="item-dialog-layer"
+          :inert="!open"
+          :aria-hidden="!open"
+        >
           <Dialog.Backdrop class="item-dialog-backdrop" :hidden="false" />
           <Dialog.Positioner class="item-dialog-positioner">
             <Dialog.Content
@@ -616,7 +696,8 @@ function reportError(message: string, params: Record<string, string> = {}) {
               :class="{
                 'item-dialog-add': !item,
                 'item-dialog-edit': !!item,
-                'item-dialog-with-details': !!item?.sourceMetadata || !!catalogPreview,
+                'item-dialog-with-details':
+                  !!item?.sourceMetadata || !!item?.music || !!catalogPreview,
                 'catalog-group-dialog': !!group,
               }"
               :hidden="false"
@@ -655,11 +736,12 @@ function reportError(message: string, params: Record<string, string> = {}) {
               <div
                 class="item-dialog-body"
                 :class="{
-                  'item-dialog-body-with-details': !!item?.sourceMetadata || !!catalogPreview,
+                  'item-dialog-body-with-details':
+                    !!item?.sourceMetadata || !!item?.music || !!catalogPreview,
                 }"
               >
                 <div
-                  v-if="editPosterUrl || editMetadata"
+                  v-if="editPosterUrl || editMetadata || item?.music"
                   class="item-dialog-source"
                   :class="{ 'item-dialog-source-with-poster': editPosterUrl && !posterFailed }"
                 >
@@ -702,8 +784,9 @@ function reportError(message: string, params: Record<string, string> = {}) {
                     </component>
                   </ToolbarTooltip>
                   <Transition name="details-fade" mode="out-in">
+                    <MusicDetails v-if="item?.music && form.MediaType === 5" :music="item.music" />
                     <CollectionSourceDetails
-                      v-if="editMetadata"
+                      v-else-if="editMetadata"
                       :key="
                         catalogPreview
                           ? `preview:${catalogPreview.mediaType}:${catalogPreview.tmdbId ?? catalogPreview.igdbId}`
@@ -728,20 +811,51 @@ function reportError(message: string, params: Record<string, string> = {}) {
                       <strong>{{
                         t('catalogGroups.members', { count: relatedItems.length })
                       }}</strong>
+                      <small v-if="relatedItems.length > 1">{{
+                        t('catalogGroups.reorderHint')
+                      }}</small>
                       <nav
+                        ref="relatedList"
                         class="catalog-group-members"
                         :aria-label="t('catalogGroups.selectTitle')"
                       >
-                        <button
-                          v-for="entry in relatedItems"
-                          :key="entry.id"
-                          type="button"
-                          :aria-pressed="!catalogPreview && entry.id === item?.id"
-                          :data-related-id="entry.id"
-                          @click="selectRelated(entry.id)"
+                        <TransitionGroup
+                          name="collection-content"
+                          tag="div"
+                          class="catalog-group-member-items"
                         >
-                          {{ displayItemName(entry, locale) }}
-                        </button>
+                          <div
+                            v-for="(entry, index) in orderedRelatedItems"
+                            :key="entry.id"
+                            class="catalog-group-member"
+                            :data-collection-index="index"
+                            :class="{
+                              'collection-entry-dragging': relatedDraggedIndex === index,
+                              'collection-entry-drop-target':
+                                relatedDropIndex === index && relatedDraggedIndex !== index,
+                            }"
+                            @dragover="overRelatedDrag(index, $event)"
+                            @drop="dropRelated(index, $event)"
+                          >
+                            <CollectionDragHandle
+                              :index="index"
+                              :count="orderedRelatedItems.length"
+                              @click="selectRelated(entry.id)"
+                              @start="startRelatedDrag(index, $event)"
+                              @end="endRelatedDrag"
+                              @move="moveRelated(index, $event)"
+                            />
+                            <button
+                              type="button"
+                              class="catalog-group-member-name"
+                              :aria-pressed="!catalogPreview && entry.id === item?.id"
+                              :data-related-id="entry.id"
+                              @click="selectRelated(entry.id)"
+                            >
+                              {{ displayItemName(entry, locale) }}
+                            </button>
+                          </div>
+                        </TransitionGroup>
                       </nav>
                       <TmdbCollectionMovies
                         v-if="open && group.source === 'TMDB'"
@@ -842,7 +956,11 @@ function reportError(message: string, params: Record<string, string> = {}) {
                         {{ t('itemForm.addVersionHint') }}
                       </p>
                       <label
-                        v-if="!addingVersion && (form.MediaType === 1 || item?.isCollection)"
+                        v-if="
+                          !transferWishId &&
+                          !addingVersion &&
+                          (form.MediaType === 1 || item?.isCollection)
+                        "
                         class="item-form-checkbox"
                       >
                         <input v-model="isCollection" name="IsCollection" type="checkbox" />
@@ -859,6 +977,10 @@ function reportError(message: string, params: Record<string, string> = {}) {
                           maxlength="300"
                         />
                       </label>
+                      <MusicFields
+                        v-if="form.MediaType === 5 && !item?.music?.discogsId"
+                        v-model="music"
+                      />
                       <TvFranchiseField
                         v-if="form.MediaType === 2 && !addingVersion"
                         v-model="tvFranchise"
@@ -871,6 +993,7 @@ function reportError(message: string, params: Record<string, string> = {}) {
                         v-model="manualGroups"
                         :media-type="form.MediaType"
                         :current="item?.manualGroups"
+                        :provider-groups="item?.sourceMetadata?.groups"
                         :session-key="`${open}:${item?.id ?? 'new'}`"
                       />
                       <MediaCollectionContents
@@ -952,7 +1075,7 @@ function reportError(message: string, params: Record<string, string> = {}) {
                               {{ t('itemForm.chooseFormat') }}
                             </option>
                             <option
-                              v-for="format in mediaFormats"
+                              v-for="format in form.MediaType === 5 ? musicFormats : mediaFormats"
                               :key="format.value"
                               :value="format.value"
                             >
@@ -1003,6 +1126,7 @@ function reportError(message: string, params: Record<string, string> = {}) {
                         <input v-model="isPhysical" type="checkbox" name="IsPhysical" />
                         <span>{{ t('itemForm.isPhysical') }}</span>
                       </label>
+                      <StarRating v-if="!addingVersion" v-model="userRating" editable />
                       <label class="item-form-field">
                         <span>{{ t('itemForm.info') }}</span>
                         <textarea

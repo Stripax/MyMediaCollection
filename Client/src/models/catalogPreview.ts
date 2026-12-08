@@ -15,6 +15,9 @@ export function catalogPreviewItem(result: TmdbResult | IgdbResult): CollectionI
       ? { tmdbId: result.tmdbId, posterPath: result.posterPath }
       : { igdbId: result.igdbId, coverImageId: result.coverImageId }),
     sourceMetadata: {
+      classifications: result.classifications,
+      localizedClassifications: result.localizedClassifications,
+      ratings: result.ratings,
       source: movie ? 'TMDB' : 'IGDB',
       title: result.title,
       originalTitle: movie ? result.originalTitle : null,

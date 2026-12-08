@@ -18,6 +18,12 @@
   margin: 0;
 }
 
+.source-details > .source-classifications,
+.source-details > .source-ratings,
+.source-details > .source-details-fetched {
+  margin-top: 1.5rem;
+}
+
 .source-details-row {
   display: grid;
   gap: 0.25rem;

@@ -2,8 +2,10 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { gamePlatforms, gameStores, otherOption, pcPlatform } from '../models/collection'
+import FilterTag from './FilterTag.vue'
 
-const props = defineProps<{ platform?: number | null; store?: number | null }>()
+const props = defineProps<{ platform?: number | null; store?: number | null; selected?: boolean }>()
+const emit = defineEmits<{ select: [] }>()
 const { t } = useI18n({ useScope: 'global' })
 const family = computed(() => {
   const platform = props.platform ?? 0
@@ -23,12 +25,14 @@ const label = computed(() => {
 </script>
 
 <template>
-  <span
+  <FilterTag
     class="game-platform-badge"
     :data-platform-family="family"
     :aria-label="`${t('itemForm.platform')}: ${label}`"
-    >{{ label }}</span
-  >
+    :name="label"
+    :selected="selected"
+    @select="emit('select')"
+  />
 </template>
 
 <style src="../style/game-platform-badge.css"></style>

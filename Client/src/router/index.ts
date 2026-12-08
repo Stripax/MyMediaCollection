@@ -9,7 +9,7 @@ export function createAppRouter(history: RouterHistory) {
     routes: [
       { path: '/', name: 'home', component: HomeView },
       {
-        path: '/collection/:category(all|movies|tvSeries|videoGames|boardGames)?',
+        path: '/collection/:category(all|movies|tvSeries|videoGames|boardGames|music)?',
         name: 'collection',
         component: CollectionView,
         props: (route) => ({ category: (route.params.category || 'all') as CollectionCategory }),

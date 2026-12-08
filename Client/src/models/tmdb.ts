@@ -1,6 +1,8 @@
 import type { TmdbSeason } from './collection'
+import type { ClassifiedMetadata } from './classifications'
 
-export interface TmdbResult {
+export interface TmdbResult extends ClassifiedMetadata {
+  ratings?: import('./ratings').SourceRating | null
   groups?: import('./catalogGroups').CatalogGroup[] | null
   tmdbId: number
   mediaType: number

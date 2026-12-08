@@ -148,6 +148,7 @@ describe('Collection table in the application', () => {
     expect(app.find('.collection-info').exists()).toBe(false)
     expect(app.findAll('th').map((header) => header.text())).toEqual([
       fi.itemForm.name,
+      fi.ratings.title,
       fi.collection.category,
       fi.collection.actions,
     ])
@@ -203,7 +204,7 @@ describe('Collection table in the application', () => {
     const { app, i18n } = await mountApp()
     expect(rowNames(app)).toEqual(['Tappajahai', 'Oma kopio', 'Manual name'])
     expect(app.findAll('.collection-section .service-attribution')).toHaveLength(1)
-    expect(app.findAll('footer .service-attribution')).toHaveLength(3)
+    expect(app.findAll('footer .service-attribution')).toHaveLength(4)
     i18n.global.locale.value = 'en'
     await app.vm.$nextTick()
     expect(rowNames(app)).toEqual(['Jaws', 'Oma kopio', 'Manual name'])
@@ -255,6 +256,7 @@ describe('Collection table in the application', () => {
     expect(app.get('th').text()).toBe(en.itemForm.name)
     expect(app.findAll('th').map((header) => header.text())).toEqual([
       en.itemForm.name,
+      en.ratings.title,
       en.collection.category,
       en.collection.actions,
     ])
@@ -346,10 +348,10 @@ describe('Collection table in the application', () => {
       await flushPromises()
       await settleRows()
       expect(app.find('th.collection-format').exists()).toBe(false)
-      expect(app.findAll('th')).toHaveLength(2)
+      expect(app.findAll('th')).toHaveLength(3)
       expect(app.find('.media-format-badge').exists()).toBe(true)
       await app.get('input[type="search"]').setValue('No matching item')
-      expect(app.get('.collection-empty').attributes('colspan')).toBe('2')
+      expect(app.get('.collection-empty').attributes('colspan')).toBe('3')
       await app.get('input[type="search"]').setValue('')
     }
     await app.findAll('.side-bar-category')[3]!.trigger('click')
@@ -363,7 +365,7 @@ describe('Collection table in the application', () => {
     expect(app.get('.game-platform-badge').attributes('aria-label')).toBe('Platform: PlayStation 5')
   })
 
-  it('shows translated physical, digital and unknown copy types only in the games view', async () => {
+  it('shows translated physical, digital and unknown copy-type tags in the games view', async () => {
     const games: CollectionItem[] = [true, false, null].map((isPhysical, index) => ({
       id: index + 1,
       name: `Game ${index}`,
@@ -379,15 +381,15 @@ describe('Collection table in the application', () => {
     await app.findAll('.side-bar-category')[3]!.trigger('click')
     await flushPromises()
     await settleRows()
-    expect(app.findAll('th')[1]!.text()).toBe(fi.collection.copyType)
-    expect(app.findAll('td.collection-copy-type').map((cell) => cell.text())).toEqual([
+    expect(app.find('th.collection-copy-type').exists()).toBe(false)
+    expect(app.findAll('.game-copy-type-badge').map((badge) => badge.text())).toEqual([
       'Fyysinen',
       'Digitaalinen',
       'Ei tiedossa',
     ])
     i18n.global.locale.value = 'en'
     await app.vm.$nextTick()
-    expect(app.findAll('td.collection-copy-type').map((cell) => cell.text())).toEqual([
+    expect(app.findAll('.game-copy-type-badge').map((badge) => badge.text())).toEqual([
       'Physical',
       'Digital',
       'Unknown',
@@ -485,11 +487,12 @@ describe('Collection table in the application', () => {
     await settleRows()
     expect(app.findAll('th').map((header) => header.text())).toEqual([
       fi.itemForm.name,
+      fi.ratings.title,
       fi.collection.actions,
     ])
-    expect(app.findAll('tbody tr')[0]!.findAll('td')).toHaveLength(2)
+    expect(app.findAll('tbody tr')[0]!.findAll('td')).toHaveLength(3)
     await app.get('input[type="search"]').setValue('Ei löydy')
-    expect(app.get('.collection-empty').attributes('colspan')).toBe('2')
+    expect(app.get('.collection-empty').attributes('colspan')).toBe('3')
   })
 
   it('displays translated board, card and other game types while leaving legacy items unassigned', async () => {
@@ -509,7 +512,7 @@ describe('Collection table in the application', () => {
         ),
     ).toEqual(['Lautapeli', 'Korttipeli', 'Muu peli', '—'])
     expect(app.find('.collection-format').exists()).toBe(false)
-    expect(app.findAll('thead th')).toHaveLength(3)
+    expect(app.findAll('thead th')).toHaveLength(4)
     expect(
       app.findAll('.bgg-format-badge').map((tag) => tag.attributes('data-game-format')),
     ).toEqual(['4', '5', '99'])
@@ -520,7 +523,7 @@ describe('Collection table in the application', () => {
     await flushPromises()
     await settleRows()
     expect(app.get('main h1').text()).toBe('Lauta- ja korttipelit')
-    expect(app.findAll('thead th')).toHaveLength(2)
+    expect(app.findAll('thead th')).toHaveLength(3)
     i18n.global.locale.value = 'en'
     await app.vm.$nextTick()
     expect(app.get('main h1').text()).toBe('Board and card games')
@@ -556,12 +559,16 @@ describe('Collection table in the application', () => {
       for (const source of ['tmdb', 'igdb', 'bgg'] as const) {
         const sourceButton = app.find(`.${source}-add-button`)
         if (sourceButton.exists()) {
-          expect(sourceButton.text()).toBe(fi[source].add)
+          const labels =
+            source === 'tmdb' && (category === 'movies' || category === 'tvSeries')
+              ? fi.tmdb.byCategory[category]
+              : fi[source]
+          expect(sourceButton.text()).toBe(labels.add)
           expect(sourceButton.get('img').attributes('src')).toBe(serviceLogos[source])
           expect(sourceButton.get('img').attributes('alt')).toBe('')
           const tooltip = new DOMWrapper(sourceButton.element.closest('.catalog-add-tooltip')!)
           await tooltip.trigger('mouseenter')
-          expect(tooltip.get('[role="tooltip"]').text()).toBe(fi[source].addTooltip)
+          expect(tooltip.get('[role="tooltip"]').text()).toBe(labels.addTooltip)
           expect(sourceButton.attributes('aria-describedby')).toBe(
             tooltip.get('[role="tooltip"]').attributes('id'),
           )

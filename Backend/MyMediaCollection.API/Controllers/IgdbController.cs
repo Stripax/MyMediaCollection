@@ -40,6 +40,7 @@ public sealed class IgdbController(IgdbClient igdb, CollectionRepository reposit
             return StatusCode(201, await repository.CreateAsync(request.Item, cancellationToken, igdbMetadata: metadata));
         }
         catch (DuplicateCollectionItemException exception) { return Conflict(new { code = "collection_duplicate", existingItemId = exception.ExistingItemId, name = exception.ExistingName }); }
+        catch (CollectionValidationException exception) { return BadRequest(new { message = exception.Message }); }
         catch (IgdbException exception) { return IgdbProblem(exception); }
         catch (SqliteException exception)
         {

@@ -11,6 +11,7 @@ internal static class CollectionDuplicates
         if (first.MediaType is MediaType.Movie or MediaType.TvSeries or MediaType.VideoGame)
             return first.Versions.DefaultIfEmpty(CollectionVersion.Original(first)).Any(a =>
                 second.Versions.DefaultIfEmpty(CollectionVersion.Original(second)).Any(b => SameVersion(first.MediaType, a, b)));
+        if (first.MediaType == MediaType.Music && first.Music?.DiscogsId is > 0 && second.Music?.DiscogsId is > 0) return true;
         return first.MediaFormat == second.MediaFormat;
     }
 
@@ -28,6 +29,11 @@ internal static class CollectionDuplicates
         if (first.IsCollection)
             return first.CollectionContents.Count > 0 && second.CollectionContents.Count > 0
                 ? Contents(first).SequenceEqual(Contents(second)) : Normalize(first.Name) == Normalize(second.Name);
+        if (first.MediaType == MediaType.Music)
+        {
+            if (first.Music?.DiscogsId is int a && second.Music?.DiscogsId is int b) return a == b;
+            if (Normalize(first.Music?.Artist ?? "") != Normalize(second.Music?.Artist ?? "")) return false;
+        }
         if (first.TmdbId.HasValue && second.TmdbId.HasValue) return first.TmdbId == second.TmdbId;
         if (first.IgdbId.HasValue && second.IgdbId.HasValue) return first.IgdbId == second.IgdbId;
         if (first.BggId.HasValue && second.BggId.HasValue) return first.BggId == second.BggId;

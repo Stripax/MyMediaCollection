@@ -2,6 +2,8 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import CatalogImportDialog from './CatalogImportDialog.vue'
+import CollectionDragHandle from './CollectionDragHandle.vue'
+import { useCatalogGroupReorder } from '../composables/useCatalogGroupReorder'
 import type { CollectionItem } from '../models/collection'
 import { posterUrl, type TmdbResult } from '../models/tmdb'
 
@@ -17,6 +19,21 @@ const emit = defineEmits<{
 }>()
 const { t, locale } = useI18n({ useScope: 'global' })
 const movies = ref<TmdbResult[]>([])
+const {
+  items: orderedMovies,
+  list,
+  draggedIndex,
+  dropIndex,
+  start,
+  over,
+  drop,
+  end,
+  move,
+} = useCatalogGroupReorder(
+  () => movies.value,
+  () => `TMDB:${props.groupId}:movies`,
+  (movie) => movie.tmdbId,
+)
 const loading = ref(false)
 const failed = ref(false)
 const importer = ref<InstanceType<typeof CatalogImportDialog> | null>(null)
@@ -106,16 +123,36 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section class="catalog-group-movies" :aria-label="t('catalogGroups.allMovies')">
+  <section ref="list" class="catalog-group-movies" :aria-label="t('catalogGroups.allMovies')">
     <strong>{{ t('catalogGroups.allMovies') }}</strong>
+    <small v-if="movies.length > 1">{{ t('catalogGroups.reorderHint') }}</small>
     <p v-if="loading" role="status">{{ t('catalogGroups.loadingMovies') }}</p>
     <p v-else-if="failed" role="alert">
       {{ t('catalogGroups.moviesError') }}
       <button type="button" @click="load">{{ t('catalogGroups.retry') }}</button>
     </p>
     <p v-else-if="!movies.length">{{ t('catalogGroups.noMovies') }}</p>
-    <ul v-else class="catalog-group-movie-list">
-      <li v-for="movie in movies" :key="movie.tmdbId" :data-movie-id="movie.tmdbId">
+    <TransitionGroup v-else name="collection-content" tag="ul" class="catalog-group-movie-list">
+      <li
+        v-for="(movie, index) in orderedMovies"
+        :key="movie.tmdbId"
+        :data-movie-id="movie.tmdbId"
+        :data-collection-index="index"
+        :class="{
+          'collection-entry-dragging': draggedIndex === index,
+          'collection-entry-drop-target': dropIndex === index && draggedIndex !== index,
+        }"
+        @dragover="over(index, $event)"
+        @drop="drop(index, $event)"
+      >
+        <CollectionDragHandle
+          :index="index"
+          :count="orderedMovies.length"
+          @click="previewMovie(movie)"
+          @start="start(index, $event)"
+          @end="end"
+          @move="move(index, $event)"
+        />
         <img
           v-if="posterUrl(movie.posterPath)"
           :src="posterUrl(movie.posterPath)!"
@@ -146,7 +183,7 @@ onBeforeUnmount(() => {
           {{ t('itemForm.add') }}
         </button>
       </li>
-    </ul>
+    </TransitionGroup>
     <CatalogImportDialog
       ref="importer"
       category="movies"

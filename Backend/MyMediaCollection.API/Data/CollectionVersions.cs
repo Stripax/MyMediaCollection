@@ -135,6 +135,9 @@ public sealed partial class CollectionRepository
             INSERT INTO CollectionManualCatalogGroups (CollectionId,Source,GroupId,Name)
             SELECT @CollectionItemId,Source,GroupId,Name FROM CollectionManualCatalogGroups WHERE CollectionId=@Id
             ON CONFLICT (CollectionId,Source,GroupId) DO NOTHING;
+            INSERT INTO CollectionUserRatings (CollectionId,Rating)
+            SELECT @CollectionItemId,Rating FROM CollectionUserRatings WHERE CollectionId=@Id
+            ON CONFLICT (CollectionId) DO NOTHING;
             DELETE FROM Collection WHERE Id = @Id;
             """,
             new { CollectionItemId = existing.Id, item.Id, item.TmdbMetadataId, item.IgdbMetadataId }, transaction, cancellationToken: cancellationToken));

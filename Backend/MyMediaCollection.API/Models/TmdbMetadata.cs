@@ -4,6 +4,9 @@ namespace MyMediaCollection.API.Models;
 
 public sealed record TmdbMetadata
 {
+    public CatalogClassifications? Classifications { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public SourceRating? Ratings { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<CatalogGroup>? Groups { get; init; }
     public long TmdbId { get; init; }

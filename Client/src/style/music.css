@@ -1,0 +1,43 @@
+.music-tracklist {
+  padding: 0;
+  list-style: none;
+}
+.music-tracklist li {
+  display: grid;
+  grid-template-columns: 3rem minmax(0, 1fr) auto;
+  gap: 0.6rem;
+  padding: 0.45rem 0;
+  border-bottom: 1px solid var(--border-color, #8884);
+}
+.music-track-heading {
+  font-weight: 700;
+}
+.music-track-fields {
+  display: grid;
+  grid-template-columns: 4rem minmax(0, 1fr) 5rem auto;
+  align-items: end;
+  gap: 0.5rem;
+}
+.music-artist {
+  display: block;
+  opacity: 0.8;
+}
+.music-artist-badge {
+  --filter-tag-color: var(--accent);
+  flex-shrink: 0;
+  padding: 0.125rem 0.5rem;
+  border: 1px solid var(--accent);
+  border-radius: 1rem;
+  color: var(--accent);
+  background: transparent;
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+@media (max-width: 600px) {
+  .music-track-fields {
+    grid-template-columns: 1fr 2fr;
+  }
+}

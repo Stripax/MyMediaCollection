@@ -29,6 +29,28 @@
   margin-top: 0.75rem;
   padding-top: 0.75rem;
 }
+
+/* A movie box needs room to keep searching while inspecting its members.
+   Share the space left by the title, actions and attribution equally. */
+.catalog-dialog-selected.catalog-dialog-collection {
+  height: calc(100dvh - 2rem);
+}
+.catalog-dialog-collection > .item-dialog-title {
+  margin-bottom: 1rem;
+}
+.catalog-dialog-collection > .catalog-search-panel,
+.catalog-dialog-collection > .tmdb-import-form {
+  flex: 1 1 0;
+  min-height: 0;
+  max-height: none;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.catalog-dialog-collection > .tmdb-import-form {
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border);
+}
 .catalog-cover-tooltip {
   flex: 0 0 92px;
   width: 92px;

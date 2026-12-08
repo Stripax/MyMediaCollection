@@ -2,6 +2,8 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import CatalogImportDialog from './CatalogImportDialog.vue'
+import CollectionDragHandle from './CollectionDragHandle.vue'
+import { useCatalogGroupReorder } from '../composables/useCatalogGroupReorder'
 import type { CollectionItem } from '../models/collection'
 import { igdbCoverUrl, type IgdbResult } from '../models/igdb'
 
@@ -18,6 +20,21 @@ const failed = ref(false)
 const page = ref(1)
 const requestedPage = ref(1)
 const hasNextPage = ref(false)
+const {
+  items: orderedGames,
+  list,
+  draggedIndex,
+  dropIndex,
+  start,
+  over,
+  drop,
+  end,
+  move,
+} = useCatalogGroupReorder(
+  () => games.value,
+  () => `IGDB:${props.groupId}:games:page:${page.value}`,
+  (game) => game.igdbId,
+)
 const importer = ref<InstanceType<typeof CatalogImportDialog> | null>(null)
 let request: AbortController | undefined
 const owned = computed(
@@ -69,16 +86,40 @@ onBeforeUnmount(() => request?.abort())
 </script>
 
 <template>
-  <section class="catalog-group-catalog" :aria-label="t('catalogGroups.allGames')">
+  <section ref="list" class="catalog-group-catalog" :aria-label="t('catalogGroups.allGames')">
     <strong>{{ t('catalogGroups.allGames') }}</strong>
+    <small v-if="games.length > 1">{{ t('catalogGroups.reorderPageHint') }}</small>
     <p v-if="loading" role="status">{{ t('catalogGroups.loadingGames') }}</p>
     <p v-else-if="failed" role="alert">
       {{ t('catalogGroups.gamesError') }}
       <button type="button" @click="load(requestedPage)">{{ t('catalogGroups.retry') }}</button>
     </p>
     <p v-else-if="!games.length">{{ t('catalogGroups.noGames') }}</p>
-    <ul v-else class="catalog-group-catalog-list">
-      <li v-for="game in games" :key="game.igdbId" :data-game-id="game.igdbId">
+    <TransitionGroup v-else name="collection-content" tag="ul" class="catalog-group-catalog-list">
+      <li
+        v-for="(game, index) in orderedGames"
+        :key="game.igdbId"
+        :data-game-id="game.igdbId"
+        :data-collection-index="index"
+        :class="{
+          'collection-entry-dragging': draggedIndex === index,
+          'collection-entry-drop-target': dropIndex === index && draggedIndex !== index,
+        }"
+        @dragover="over(index, $event)"
+        @drop="drop(index, $event)"
+      >
+        <CollectionDragHandle
+          :index="index"
+          :count="orderedGames.length"
+          @click="
+            owned.has(game.igdbId)
+              ? emit('select-owned', owned.get(game.igdbId)!)
+              : emit('preview', game)
+          "
+          @start="start(index, $event)"
+          @end="end"
+          @move="move(index, $event)"
+        />
         <img
           v-if="igdbCoverUrl(game.coverImageId)"
           :src="igdbCoverUrl(game.coverImageId)!"
@@ -113,7 +154,7 @@ onBeforeUnmount(() => request?.abort())
           {{ t('itemForm.add') }}
         </button>
       </li>
-    </ul>
+    </TransitionGroup>
     <nav
       v-if="page > 1 || hasNextPage"
       class="catalog-group-pagination"

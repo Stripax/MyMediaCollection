@@ -1,33 +1,23 @@
 <script setup lang="ts">
-import { useI18n } from 'vue-i18n'
 import '../style/catalog-groups.css'
-import ToolbarTooltip from './ToolbarTooltip.vue'
+import FilterTag from './FilterTag.vue'
 import { catalogGroupKey, type CatalogGroup } from '../models/catalogGroups'
-defineProps<{ groups: CatalogGroup[] }>()
-const emit = defineEmits<{ select: [group: CatalogGroup, trigger: HTMLElement] }>()
-const { t } = useI18n({ useScope: 'global' })
+defineProps<{ groups: CatalogGroup[]; selected?: string }>()
+const emit = defineEmits<{
+  filter: [key: string]
+}>()
 </script>
 
 <template>
   <div v-if="groups.length" class="catalog-group-badges">
-    <ToolbarTooltip
+    <FilterTag
       v-for="group in groups"
       :key="catalogGroupKey(group)"
-      v-slot="{ describedby }"
-      :text="t('catalogGroups.open', { name: group.name })"
-      class="collection-action-tooltip"
-    >
-      <button
-        type="button"
-        class="catalog-group-badge"
-        :data-source="group.source"
-        :aria-label="t('catalogGroups.open', { name: group.name })"
-        :aria-describedby="describedby"
-        aria-haspopup="dialog"
-        @click="emit('select', group, $event.currentTarget as HTMLElement)"
-      >
-        {{ group.name }}
-      </button>
-    </ToolbarTooltip>
+      class="catalog-group-badge"
+      :data-source="group.source"
+      :name="group.name"
+      :selected="selected === catalogGroupKey(group)"
+      @select="emit('filter', catalogGroupKey(group))"
+    />
   </div>
 </template>

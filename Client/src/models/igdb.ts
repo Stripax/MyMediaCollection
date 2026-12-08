@@ -1,6 +1,8 @@
 import { gamePlatforms, otherOption } from './collection'
+import type { ClassifiedMetadata } from './classifications'
 
-export interface IgdbResult {
+export interface IgdbResult extends ClassifiedMetadata {
+  ratings?: import('./ratings').SourceRating | null
   groups?: import('./catalogGroups').CatalogGroup[] | null
   igdbId: number
   title: string

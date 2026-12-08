@@ -19,6 +19,13 @@ export function catalogGroupKey(group: CatalogGroup) {
   return `${group.source}:${group.id}`
 }
 
+export function manualGroupTextKey(mediaType: number | '', key: string) {
+  if (mediaType === 1) return `manualFranchises.movie.${key}`
+  if (mediaType === 3) return `manualFranchises.game.${key}`
+  if (mediaType === 2) return `tvFranchises.${key}`
+  return `manualFranchises.${key}`
+}
+
 export function itemCatalogGroups(item: CollectionItem): CatalogGroup[] {
   const groups = [
     ...(item.mediaType === 2 && item.tvFranchise ? [item.tvFranchise] : []),

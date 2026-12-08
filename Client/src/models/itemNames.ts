@@ -1,10 +1,18 @@
 import type { CollectionItem } from './collection'
+import { musicArtistKey } from './music'
 
 function hasTmdbNames(item: CollectionItem) {
   return !!item.tmdbId && (item.mediaType === 1 || item.mediaType === 2)
 }
 
 export function displayItemName(item: CollectionItem, locale: string) {
+  const artist = item.mediaType === 5 ? item.music?.artist.trim() : ''
+  if (artist) {
+    const title = item.name.trim()
+    return musicArtistKey(title).startsWith(`${musicArtistKey(artist)} - `)
+      ? title
+      : `${artist} - ${title}`
+  }
   if (!hasTmdbNames(item) || item.isNameCustom !== false) return item.name
   const language = locale.startsWith('fi') ? 'fi' : 'en'
   return (
@@ -23,5 +31,10 @@ export function searchableItemNames(item: CollectionItem) {
         item.sourceMetadata?.originalTitle ?? '',
       ]
     : [item.name]
-  return [...names, ...(item.collectionContents?.map((entry) => entry.name) ?? [])]
+  return [
+    ...names,
+    ...(item.mediaType === 5 ? [displayItemName(item, 'en')] : []),
+    ...(item.music ? [item.music.artist, item.music.title, item.music.catalogNumber] : []),
+    ...(item.collectionContents?.map((entry) => entry.name) ?? []),
+  ]
 }

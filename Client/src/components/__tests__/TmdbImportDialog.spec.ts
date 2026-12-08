@@ -84,6 +84,50 @@ describe('TMDB import', () => {
     },
   )
 
+  it.each([false, true])(
+    'scrolls to the result list only on the first collection selection (reduced motion: %s)',
+    async (reducedMotion) => {
+      vi.stubGlobal(
+        'matchMedia',
+        vi.fn().mockReturnValue({
+          matches: reducedMotion,
+          addEventListener: vi.fn(),
+          removeEventListener: vi.fn(),
+        }),
+      )
+      vi.stubGlobal(
+        'fetch',
+        vi
+          .fn()
+          .mockResolvedValue(
+            json({ page: 1, totalPages: 1, results: [movie, { ...movie, tmdbId: 604 }] }),
+          ),
+      )
+      const dialog = await open('movies')
+      await dialog.get('input[name="IsCollection"]').setValue(true)
+      await dialog.get('input[name="TmdbQuery"]').setValue('Matrix')
+      await dialog.get('.tmdb-search-form').trigger('submit')
+      await flushPromises()
+      const panel = dialog.get('.catalog-search-panel').element as HTMLElement
+      panel.scrollTop = 40
+      const scroll = vi.fn()
+      panel.scrollTo = scroll
+      vi.spyOn(panel, 'getBoundingClientRect').mockReturnValue({ top: 100 } as DOMRect)
+      vi.spyOn(dialog.get('.tmdb-results').element, 'getBoundingClientRect').mockReturnValue({
+        top: 460,
+      } as DOMRect)
+      await dialog.findAll('.tmdb-result')[0]!.trigger('click')
+      await flushPromises()
+      expect(scroll).toHaveBeenCalledExactlyOnceWith({
+        top: 400,
+        behavior: reducedMotion ? 'auto' : 'smooth',
+      })
+      await dialog.findAll('.tmdb-result')[1]!.trigger('click')
+      await flushPromises()
+      expect(scroll).toHaveBeenCalledTimes(1)
+    },
+  )
+
   it('inspects any collection member without changing its order or cover', async () => {
     const first = { ...movie, overview: 'First description' }
     const second = {

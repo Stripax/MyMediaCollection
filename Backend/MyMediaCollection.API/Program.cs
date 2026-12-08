@@ -1,7 +1,32 @@
 using MyMediaCollection.API.Data;
 using MyMediaCollection.API.Services;
+using MyMediaCollection.API.LocalWindows;
+using Microsoft.Data.Sqlite;
 
-var builder = WebApplication.CreateBuilder(args);
+var localMode = args.Contains("--local") || File.Exists(Path.Combine(AppContext.BaseDirectory, "local-app.json"));
+var applicationArgs = args.Where(argument => argument != "--local").ToArray();
+var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+{
+    Args = applicationArgs,
+    ContentRootPath = localMode ? AppContext.BaseDirectory : null
+});
+var backupIndex = Array.IndexOf(args, "--backup-database");
+using var localApp = localMode ? new LocalWindowsApp(builder, applicationArgs, backupOnly: backupIndex >= 0) : null;
+if (localApp?.IsAlreadyRunning == true)
+{
+    await localApp.OpenExistingAsync();
+    return;
+}
+
+if (backupIndex >= 0)
+{
+    if (backupIndex + 1 >= args.Length) throw new ArgumentException("Anna varmuuskopion tiedostopolku --backup-database-valinnan jälkeen.");
+    var settings = new SqliteConnectionStringBuilder(builder.Configuration.GetConnectionString("Collection"));
+    var source = Path.IsPathRooted(settings.DataSource) ? settings.DataSource : Path.Combine(builder.Environment.ContentRootPath, settings.DataSource);
+    var count = CollectionBackup.Create(source, args[backupIndex + 1]);
+    Console.WriteLine($"Varmuuskopio luotu ja tarkistettu. Kokoelman rivejä: {count}.");
+    return;
+}
 
 // Add services to the container.
 
@@ -9,12 +34,19 @@ builder.Services.AddControllers();
 builder.Services.AddScoped<CollectionRepository>();
 builder.Services.AddScoped<VersionHistoryRepository>();
 builder.Services.AddMemoryCache();
+builder.Services.AddSingleton<DiscogsRequestGate>();
+builder.Services.AddHttpClient<DiscogsClient>(client =>
+{
+    client.BaseAddress = new Uri(builder.Configuration["Discogs:BaseUrl"] ?? "https://api.discogs.com/");
+    client.Timeout = TimeSpan.FromSeconds(20);
+}).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false }).RemoveAllLoggers();
 builder.Services.AddScoped<TmdbTitleService>();
 builder.Services.AddScoped<IgdbSourceService>();
 builder.Services.AddSingleton<IgdbAccess>();
 builder.Services.AddSingleton<BggRequestGate>();
 builder.Services.AddScoped<BggExpansionService>();
 builder.Services.AddScoped<CatalogGroupService>();
+builder.Services.AddScoped<CatalogRatingService>();
 builder.Services.AddHttpClient<BggClient>(client =>
 {
     client.BaseAddress = new Uri(builder.Configuration["Bgg:BaseUrl"] ?? "https://boardgamegeek.com/xmlapi2/");
@@ -51,13 +83,22 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
 }
 
-if (!app.Environment.IsDevelopment())
+if (!app.Environment.IsDevelopment() && localApp is null)
 {
     app.UseHttpsRedirection();
 }
 
+localApp?.MapEndpoints(app);
 app.UseAuthorization();
 
 app.MapControllers();
 
-app.Run();
+if (localApp is null) app.Run();
+else
+{
+    await app.StartAsync();
+    Console.WriteLine($"Kokoelman tietohakemisto: {localApp.DataDirectory}");
+    Console.WriteLine("Sulje tämä ikkuna tai paina Ctrl+C lopettaaksesi sovelluksen. Pelkkä selainvälilehden sulkeminen ei lopeta palvelinta.");
+    localApp.LaunchBrowser();
+    await app.WaitForShutdownAsync();
+}

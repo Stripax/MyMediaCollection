@@ -11,6 +11,25 @@
   margin: 0;
 }
 
+.collection-pagination-settings {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0.75rem 1rem;
+}
+.collection-page-size {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.collection-page-size > span:first-child {
+  white-space: nowrap;
+}
+.collection-page-size .select-control {
+  width: 7rem;
+}
+
 .collection-pagination-controls {
   display: flex;
   align-items: center;
@@ -42,6 +61,18 @@
 
 .collection-pagination-controls button:disabled {
   opacity: 0.5;
+}
+
+.collection-page-boundary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  padding: 0;
+}
+.collection-page-boundary svg {
+  width: 1.5rem;
+  height: 1.5rem;
 }
 
 .collection-page-gap {

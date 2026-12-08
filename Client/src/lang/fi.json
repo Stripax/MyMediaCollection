@@ -1,43 +1,136 @@
 {
+  "appSettings": {
+    "title": "Asetukset",
+    "savedAutomatically": "Asetukset tallennetaan automaattisesti tähän selaimeen.",
+    "additionDefaults": "Uusien nimikkeiden oletusvalinnat",
+    "defaultMediaFormat": "Oletusformaatti (elokuva ja TV-sarja)",
+    "defaultGamePlatform": "Oletusalusta (videopeli)",
+    "defaultGameCopyType": "Oletuskopiotyyppi (videopeli)",
+    "defaultBoardGameFormat": "Oletusformaatti (lauta- ja korttipeli)",
+    "noDefault": "Ei oletusta",
+    "rainHint": "Koodisateen asetukset ovat käytettävissä mustassa teemassa.",
+    "close": "Sulje",
+    "defaultMusicFormat": "Musiikin oletusformaatti"
+  },
+  "tagFilters": {
+    "apply": "Näytä tunnisteen {name} nimikkeet",
+    "clear": "Poista tunnisteen {name} suodatus",
+    "baseGame": "Liittyvä peruspeli",
+    "copyType": {
+      "physical": "Näytä fyysiset kopiot",
+      "digital": "Näytä digitaaliset kopiot",
+      "unknown": "Näytä kopiot, joiden kopiotyyppi ei ole tiedossa",
+      "clear": "Poista kopiotyyppisuodatus"
+    }
+  },
+  "classifications": {
+    "genres": "Genret",
+    "genre": "Genre",
+    "showGenre": "Näytä saman genren nimikkeet",
+    "clearGenre": "Poista genre-suodatus",
+    "topics": "Aihealueet",
+    "mechanics": "Pelimekaniikat"
+  },
+  "ratings": {
+    "providerShort": "Verkko",
+    "sortProviderDescending": "Verkkoarvio: parhaat ensin",
+    "sortProviderAscending": "Verkkoarvio: heikoimmat ensin",
+    "sortProviderDefault": "Verkkoarvio: palauta oletusjärjestys",
+    "sortOwnDescending": "Oma arvio: parhaat ensin",
+    "sortOwnAscending": "Oma arvio: heikoimmat ensin",
+    "sortOwnDefault": "Oma arvio: palauta oletusjärjestys",
+    "title": "Arviot",
+    "own": "Oma arvio",
+    "minimum": "Vähintään {rating} / 5",
+    "provider": "Palvelun käyttäjäarvio",
+    "users": "Käyttäjät",
+    "critics": "Kriitikot",
+    "votes": "{count} arviota",
+    "criticVotes": "{count} kriitikkoarviota",
+    "unavailable": "Arviota ei saatavilla",
+    "noOwn": "Ei omaa arviota",
+    "unknownCount": "Arvioiden määrä ei saatavilla",
+    "stars": "{rating} / 5 tähteä",
+    "choose": "Anna {rating} tähteä",
+    "clear": "Poista oma arvio"
+  },
   "manualFranchises": {
-    "label": "Franchise / elokuvasarja (käsin)",
-    "choose": "Valitse franchise",
-    "create": "Luo uusi franchise…",
-    "name": "Uuden franchisen nimi",
-    "nameRequired": "Anna uudelle franchiselle nimi.",
-    "add": "Lisää franchise-valinta",
-    "hint": "Voit täydentää verkkopalvelun franchise-tietoja käsin. Valinnat tallentuvat nimikkeen tallennuksen yhteydessä.",
+    "game": {
+      "label": "Videopelisarja",
+      "choose": "Hae tai kirjoita videopelisarja",
+      "create": "Lisää uusi videopelisarja",
+      "add": "Lisää videopelisarja",
+      "loading": "Haetaan videopelisarjoja…",
+      "hint": "Voit muuttaa IGDB:stä saatua nimeä, valita olemassa olevan videopelisarjan tai lisätä uuden. Valinnat tallentuvat nimikkeen tallennuksen yhteydessä.",
+      "nameRequired": "Anna uudelle videopelisarjalle nimi.",
+      "loadError": "Videopelisarjojen hakeminen epäonnistui.",
+      "local": "Oma videopelisarja",
+      "linkTitle": "Liitä kokoelmassa oleva nimike videopelisarjaan",
+      "link": "Liitä videopelisarjaan",
+      "linked": "{name} liitettiin videopelisarjaan.",
+      "linkError": "Nimikkeen liittäminen videopelisarjaan epäonnistui. Yritä uudelleen.",
+      "filter": "Videopelisarja"
+    },
+    "movie": {
+      "label": "Elokuvasarja",
+      "choose": "Hae tai lisää elokuvasarja",
+      "create": "Lisää uusi elokuvasarja",
+      "add": "Lisää elokuvasarja",
+      "loading": "Haetaan elokuvasarjoja…",
+      "hint": "Voit muuttaa TMDB:stä saatua nimeä, valita olemassa olevan elokuvasarjan tai lisätä uuden. Valinnat tallentuvat nimikkeen tallennuksen yhteydessä.",
+      "nameRequired": "Anna uudelle elokuvasarjalle nimi.",
+      "loadError": "Elokuvasarjojen hakeminen epäonnistui.",
+      "local": "Oma elokuvasarja",
+      "linkTitle": "Liitä kokoelmassa oleva nimike elokuvasarjaan",
+      "link": "Liitä elokuvasarjaan",
+      "linked": "{name} liitettiin elokuvasarjaan.",
+      "linkError": "Nimikkeen liittäminen elokuvasarjaan epäonnistui. Yritä uudelleen.",
+      "filter": "Elokuvasarja"
+    },
+    "label": "Sarjakokonaisuus (käsin)",
+    "choose": "Valitse sarjakokonaisuus",
+    "create": "Luo uusi sarjakokonaisuus…",
+    "name": "Uuden sarjakokonaisuuden nimi",
+    "nameRequired": "Anna uudelle sarjakokonaisuudelle nimi.",
+    "add": "Lisää sarjakokonaisuus",
+    "hint": "Voit täydentää verkkopalvelun sarjatietoja käsin. Valinnat tallentuvat nimikkeen tallennuksen yhteydessä.",
     "remove": "Poista käsin tehty liitos: {name}",
-    "loadError": "Franchisejen hakeminen epäonnistui.",
-    "local": "Oma franchise",
-    "linkTitle": "Liitä kokoelmassa oleva nimike franchiseen",
+    "loadError": "Sarjakokonaisuuksien hakeminen epäonnistui.",
+    "local": "Oma sarjakokonaisuus",
+    "linkTitle": "Liitä kokoelmassa oleva nimike sarjakokonaisuuteen",
     "chooseItem": "Valitse nimike kokoelmasta",
-    "link": "Liitä franchiseen",
-    "linked": "{name} liitettiin franchiseen.",
-    "linkError": "Nimikkeen liittäminen franchiseen epäonnistui. Yritä uudelleen."
+    "link": "Liitä sarjakokonaisuuteen",
+    "linked": "{name} liitettiin sarjakokonaisuuteen.",
+    "linkError": "Nimikkeen liittäminen sarjakokonaisuuteen epäonnistui. Yritä uudelleen.",
+    "filter": "Sarja tai kokonaisuus"
   },
   "tvFranchises": {
-    "label": "Franchise",
-    "none": "Ei franchisea",
-    "create": "Luo uusi franchise…",
-    "newName": "Uuden franchisen nimi",
-    "nameRequired": "Anna uudelle franchiselle nimi.",
-    "loading": "Ladataan franchiseja…",
-    "loadError": "Franchisejen lataaminen epäonnistui.",
-    "retry": "Yritä uudelleen"
+    "add": "Lisää TV-sarjakokonaisuus",
+    "label": "TV-sarjakokonaisuus",
+    "none": "Ei TV-sarjakokonaisuutta",
+    "create": "Lisää uusi TV-sarjakokonaisuus",
+    "newName": "Uuden TV-sarjakokonaisuuden nimi",
+    "nameRequired": "Anna uudelle TV-sarjakokonaisuudelle nimi.",
+    "loading": "Ladataan TV-sarjakokonaisuuksia…",
+    "loadError": "TV-sarjakokonaisuuksien lataaminen epäonnistui.",
+    "retry": "Yritä uudelleen",
+    "search": "Hae tai kirjoita TV-sarjakokonaisuus",
+    "filter": "TV-sarjakokonaisuus"
   },
   "catalogGroups": {
+    "reorderHint": "Voit muuttaa järjestystä raahauskahvasta tai kahvan nuolinäppäimillä. Järjestys muistetaan tässä selaimessa.",
+    "reorderPageHint": "Voit järjestää tämän sivun pelit raahauskahvasta tai kahvan nuolinäppäimillä. Järjestys muistetaan tässä selaimessa.",
     "close": "Sulje",
     "edit": "Muokkaus",
     "previewNotice": "Tämä nimike ei vielä ole kokoelmassasi. Voit lisätä sen listan Lisää-painikkeesta.",
     "backToEditing": "Palaa kokoelman nimikkeen tietoihin",
-    "allGames": "Franchisen kaikki pelit",
-    "loadingGames": "Haetaan franchisen pelejä…",
-    "gamesError": "Franchisen pelejä ei voitu hakea.",
-    "noGames": "Franchiselle ei löytynyt pelejä.",
+    "allGames": "Videopelisarjan kaikki pelit",
+    "loadingGames": "Haetaan videopelisarjan pelejä…",
+    "gamesError": "Videopelisarjan pelejä ei voitu hakea.",
+    "noGames": "Videopelisarjalle ei löytynyt pelejä.",
     "addGame": "Lisää {name} kokoelmaan",
-    "gamePages": "Franchisen pelien sivut",
-    "gameTitle": "{name} — franchise",
+    "gamePages": "Videopelisarjan pelien sivut",
+    "gameTitle": "{name} — videopelisarja",
     "gameDescription": "Klikkaa pelin nimeä nähdäksesi sen kansikuvan ja tiedot. Muokkaus avaa valitun omistetun pelin omaan muokkausikkunaan. Puuttuvan pelin voi lisätä listan Lisää-painikkeesta.",
     "allMovies": "Elokuvasarjan kaikki elokuvat",
     "loadingMovies": "Haetaan elokuvasarjan elokuvia…",
@@ -49,9 +142,9 @@
     "addMovie": "Lisää {name} kokoelmaan",
     "movieTitle": "{name} — elokuvasarja",
     "movieDescription": "Klikkaa elokuvan nimeä nähdäksesi sen kansikuvan ja tiedot. Muokkaus avaa valitun omistetun nimikkeen omaan muokkausikkunaan. Puuttuvan elokuvan voi lisätä listan Lisää-painikkeesta.",
-    "filter": "Elokuvasarja / franchise",
+    "filter": "Sarja tai kokonaisuus",
     "movieSeries": "Elokuvasarja",
-    "franchise": "Franchise",
+    "franchise": "Videopelisarja",
     "open": "Näytä sarjan {name} nimikkeet",
     "title": "{name} — kokoelmasi nimikkeet",
     "description": "Valitse nimike oikealta nähdäksesi sen kansikuvan ja tiedot. Muokkaus-painike avaa valitun nimikkeen omaan muokkausikkunaan.",
@@ -81,18 +174,21 @@
     "digitalCopy": "Digitaalinen",
     "unknownCopy": "Ei tiedossa",
     "category": "Kategoria",
+    "browseTags": "Selaa tageja vetämällä tai nuolinäppäimillä",
     "showCategory": {
       "movies": "Näytä elokuvat",
       "tvSeries": "Näytä TV-sarjat",
       "videoGames": "Näytä videopelit",
-      "boardGames": "Näytä lauta- ja korttipelit"
+      "boardGames": "Näytä lauta- ja korttipelit",
+      "music": "Näytä musiikki"
     },
     "editTitles": {
       "all": "Muokkaa nimikettä",
       "movies": "Muokkaa elokuvaa",
       "tvSeries": "Muokkaa TV-sarjaa",
       "videoGames": "Muokkaa videopeliä",
-      "boardGames": "Muokkaa lauta- tai korttipeliä"
+      "boardGames": "Muokkaa lauta- tai korttipeliä",
+      "music": "Muokkaa musiikkinimikettä"
     },
     "formatOrPlatform": "Formaatti / Alusta",
     "allTitle": "Koko kokoelma",
@@ -101,7 +197,8 @@
       "movies": "Lisää uusi elokuva",
       "tvSeries": "Lisää uusi TV-sarja",
       "videoGames": "Lisää uusi videopeli",
-      "boardGames": "Lisää uusi lauta- tai korttipeli"
+      "boardGames": "Lisää uusi lauta- tai korttipeli",
+      "music": "Lisää musiikkia"
     },
     "instructions": "{action} alla olevalla painikkeella. Taulukon nimikkeitä voi muokata ja poistaa rivien painikkeilla. Hakukentällä voit hakea nimikkeitä nimen perusteella.",
     "searchLabel": "Hae nimen perusteella",
@@ -168,26 +265,31 @@
         "movies": "Elokuva {name} lisättiin kokoelmaan.",
         "tvSeries": "TV-sarja {name} lisättiin kokoelmaan.",
         "videoGames": "Videopeli {name} lisättiin kokoelmaan.",
-        "boardGames": "Lauta- tai korttipeli {name} lisättiin kokoelmaan."
+        "boardGames": "Lauta- tai korttipeli {name} lisättiin kokoelmaan.",
+        "music": "Musiikkinimike ”{name}” lisätty."
       },
       "updated": {
         "all": "{name} muutokset tallennettiin.",
         "movies": "Elokuvan {name} muutokset tallennettiin.",
         "tvSeries": "TV-sarjan {name} muutokset tallennettiin.",
         "videoGames": "Videopelin {name} muutokset tallennettiin.",
-        "boardGames": "Lauta- tai korttipelin {name} muutokset tallennettiin."
+        "boardGames": "Lauta- tai korttipelin {name} muutokset tallennettiin.",
+        "music": "Musiikkinimike ”{name}” päivitetty."
       },
       "deleted": {
         "all": "{name} poistettiin kokoelmasta.",
         "movies": "Elokuva {name} poistettiin kokoelmasta.",
         "tvSeries": "TV-sarja {name} poistettiin kokoelmasta.",
         "videoGames": "Videopeli {name} poistettiin kokoelmasta.",
-        "boardGames": "Lauta- tai korttipeli {name} poistettiin kokoelmasta."
+        "boardGames": "Lauta- tai korttipeli {name} poistettiin kokoelmasta.",
+        "music": "Musiikkinimike ”{name}” poistettu."
       }
     },
     "pagination": {
       "pageSize": "Nimikkeitä sivulla",
       "label": "Kokoelman sivutus",
+      "first": "Ensimmäinen sivu",
+      "last": "Viimeinen sivu",
       "previous": "Edellinen",
       "next": "Seuraava",
       "page": "Sivu {page}",
@@ -198,7 +300,8 @@
       "movies": "Lisää uusi elokuva manuaalisesti",
       "tvSeries": "Lisää uusi TV-sarja manuaalisesti",
       "videoGames": "Lisää uusi videopeli manuaalisesti",
-      "boardGames": "Lisää uusi lauta- tai korttipeli manuaalisesti"
+      "boardGames": "Lisää uusi lauta- tai korttipeli manuaalisesti",
+      "music": "Lisää musiikkia käsin"
     },
     "manualAddTooltip": "Syötä nimikkeen tiedot manuaalisesti käsin",
     "addSectionTitle": "Nimikkeen lisäys - manuaalisesti",
@@ -252,7 +355,8 @@
     "movies": "Elokuvat",
     "tvSeries": "TV-sarjat",
     "videoGames": "Videopelit",
-    "boardGames": "Lauta- ja korttipelit"
+    "boardGames": "Lauta- ja korttipelit",
+    "music": "Musiikki"
   },
   "topBar": {
     "login": "Kirjautuminen",
@@ -277,6 +381,20 @@
   "header": "Tervetuloa sovellukseen \"Minun Kokoelmani\".",
   "description": "Tämä on sovellus, jonka avulla voit hallita ja listata kokoelmasi helposti.\nSovelluksen tarkoitus on toimia apurina kokoelman hallinnassa ja tarjota käyttäjälle selkeä näkymä kokoelmaan liittyvistä tiedoista.\nSovellus on harjoitusprojekti, joka on toteutettu Vue 3 -kehitysympäristössä ja hyödyntää Composition API:ta.\nKäyttäjä voi lisätä, muokata ja poistaa nimikkeitä kokoelmastaan sekä selata niitä eri näkymissä.\nSovellus tukee useita kieliä ja tarjoaa mahdollisuuden vaihtaa kieltä käyttöliittymässä.\nLisäksi sovellus sisältää tumman tilan, joka voidaan aktivoida käyttäjän mieltymyksen mukaan.\n\nSovelluksen luonnissa on käytetty ChatGPT tekoälyä.",
   "tmdb": {
+    "byCategory": {
+      "movies": {
+        "add": "Lisää elokuva TMDB-haulla",
+        "title": "Lisää elokuva TMDB-haulla",
+        "searchLabel": "Elokuvan nimi",
+        "addTooltip": "Hae elokuvan nimi, kansikuva, julkaisupäivä ja kuvaus TMDB:stä."
+      },
+      "tvSeries": {
+        "add": "Lisää TV-sarja TMDB-haulla",
+        "title": "Lisää TV-sarja TMDB-haulla",
+        "searchLabel": "TV-sarjan nimi",
+        "addTooltip": "Hae TV-sarjan nimi, kansikuva, ensiesityspäivä, kuvaus sekä kausien ja jaksojen määrät TMDB:stä."
+      }
+    },
     "attribution": "Elokuva- ja TV-sarjatiedot sekä kansikuvat: The Movie Database (TMDB)",
     "add": "Lisää elokuva- tai TV-sarja TMDB-haulla",
     "title": "Lisää elokuva tai TV-sarja TMDB-haulla",
@@ -351,7 +469,8 @@
     "noOverview": "Kuvausta ei ole saatavilla.",
     "finnish": "Suomi",
     "english": "Englanti",
-    "openBgg": "Avaa BGG:ssä"
+    "openBgg": "Avaa BGG:ssä",
+    "openDiscogs": "Avaa julkaisu Discogsissa"
   },
   "tvOwnership": {
     "title": "Omistetut kaudet",
@@ -426,7 +545,7 @@
     "remove": "Poista kokoelmasta",
     "addEntry": "Lisää kokoelmaan nimike",
     "contentsRequired": "Lisää kokoelmaan vähintään yksi nimetty nimike.",
-    "searchHint": "Hae ja valitse kokoelmaan kuuluvat elokuvat tai sarjat yksi kerrallaan. Kirjoita kokoelman oma nimi alla olevaan Nimi-kenttään.",
+    "searchHint": "Hae ja valitse kokoelmaan kuuluvat elokuvat yksi kerrallaan. Kirjoita kokoelman oma nimi alla olevaan Nimi-kenttään.",
     "tooMany": "Kokoelmassa voi olla enintään 100 nimikettä."
   },
   "versionDelete": {
@@ -456,6 +575,8 @@
     "saved": "Versio {version} tallennettiin versiohistoriaan.",
     "duplicate": "Tämä versionumero on jo versiohistoriassa.",
     "validationError": "Tarkista versionumero ja muutoskuvaus.",
+    "invalidNumber": "Syötä versionumero pisteillä erotettuina numeroina, esimerkiksi 0.6.3 tai 0.6.2.1.",
+    "notNewer": "Uuden versionumeron pitää olla suurempi kuin aiemmat versionumerot.",
     "saveError": "Version tallentaminen epäonnistui. Yritä uudelleen.",
     "editEntry": "Muokkaa versiota {version}",
     "deleteEntry": "Poista versio {version}",
@@ -465,6 +586,9 @@
     "deleteTitle": "Poista versiohistorian merkintä",
     "deleteConfirmation": "Haluatko varmasti poistaa version {version} ja sen muutostekstin versiohistoriasta?",
     "deleted": "Versio {version} poistettiin versiohistoriasta.",
+    "deleteUndone": "Version {version} poisto kumottiin.",
+    "undoDeleteError": "Version {version} poiston kumoaminen epäonnistui. Merkintä ei ehkä ole enää palautettavissa.",
+    "undoDeleteConflict": "Versiota {version} ei voi palauttaa, koska se on ristiriidassa nykyisen versiohistorian kanssa.",
     "notFound": "Versiohistorian merkintää ei enää löydy. Avaa versiohistoria uudelleen.",
     "deleteError": "Versiohistorian merkinnän poistaminen epäonnistui. Yritä uudelleen."
   },
@@ -474,5 +598,82 @@
     "license": "MIT-lisenssi",
     "sources": "Tietolähteet ja palvelut",
     "thirdPartyNotice": "MIT-lisenssi koskee sovelluksen lähdekoodia. Ulkopuolisten palveluiden tietoihin, kuviin ja logoihin sovelletaan niiden omia käyttöehtoja."
+  },
+  "wishlist": {
+    "duplicate": "Nimike löytyy jo toivelistalta samalla formaatilla tai alustalla.",
+    "alreadyOwned": "Nimike löytyy jo kokoelmasta samalla formaatilla tai alustalla.",
+    "ownedOtherVersion": "{name} löytyy jo kokoelmasta toisessa formaatissa tai toisella alustalla.",
+    "title": "Toivelista",
+    "description": "Lisää toiveita käsin tai verkkohauilla. Voit siirtää nimikkeen kokoelmaan Lisää kokoelmaan -painikkeella.",
+    "itemDescription": "Syötä nimi, haluamasi formaatti tai alusta sekä mahdolliset lisätiedot.",
+    "addManual": "Lisää nimike käsin",
+    "addSource": "Lisää toivelistalle – {source}",
+    "edit": "Muokkaa toivetta",
+    "variant": "Formaatti / alusta",
+    "loading": "Ladataan toivelistaa…",
+    "empty": "Toivelista on tyhjä.",
+    "error": "Toivelistan käsittely epäonnistui. Yritä uudelleen.",
+    "saved": "{name} lisättiin toivelistalle.",
+    "updated": "Toivelistan nimike {name} päivitettiin.",
+    "deleted": "{name} poistettiin toivelistalta.",
+    "deleteTitle": "Poista toivelistalta",
+    "confirmDelete": "Haluatko varmasti poistaa nimikkeen {name} toivelistalta?",
+    "actions": {
+      "edit": "Muokkaa",
+      "add": "Lisää kokoelmaan",
+      "remove": "Poista"
+    }
+  },
+  "music": {
+    "releaseDetails": "Julkaisun tiedot",
+    "artist": "Artisti",
+    "originalYear": "Alkuperäinen julkaisuvuosi",
+    "yearPublished": "Painoksen julkaisuvuosi",
+    "formatDescription": "Painoksen formaatti",
+    "label": "Levy-yhtiö",
+    "catalogNumber": "Kataloginumero",
+    "country": "Julkaisumaa",
+    "genres": "Genret ja tyylit",
+    "tracklist": "Kappalelista",
+    "noTracks": "Kappalelistaa ei ole saatavilla.",
+    "position": "Numero",
+    "trackTitle": "Kappale",
+    "duration": "Kesto",
+    "addTrack": "Lisää kappale",
+    "removeTrack": "Poista kappale",
+    "formats": {
+      "7": "CD",
+      "8": "Vinyyli",
+      "9": "Kasetti",
+      "10": "Digitaalinen"
+    }
+  },
+  "discogs": {
+    "add": "Lisää musiikkia Discogs-haulla",
+    "title": "Hae musiikkia Discogsista",
+    "searchLabel": "Artisti tai julkaisun nimi",
+    "searchPlaceholder": "Esim. Pink Floyd The Wall",
+    "addTooltip": "Hae musiikkia Discogsista",
+    "searching": "Haetaan…",
+    "results": "Hakutulokset",
+    "select": "Valitse",
+    "noPoster": "Ei kansikuvaa",
+    "viewSource": "Avaa julkaisu Discogsissa",
+    "pages": "Hakutulossivut",
+    "previous": "Edellinen",
+    "next": "Seuraava",
+    "page": "Sivu {page}",
+    "credits": "Tietolähde ja tekijätiedot",
+    "notConfigured": "Discogs-tunnuksia ei ole asetettu. Lisää Consumer Key ja Consumer Secret palvelimen asetuksiin.",
+    "credentialsError": "Discogs-tunnukset eivät kelpaa. Tarkista asetukset.",
+    "rateLimited": "Discogsin hakuraja tuli vastaan. Odota hetki ja yritä uudelleen.",
+    "notFound": "Julkaisua ei löytynyt Discogsista.",
+    "requestError": "Discogs-haku epäonnistui. Yritä uudelleen.",
+    "attribution": "Musiikkitiedot ja kansikuvat: Discogs",
+    "description": "Hae artistilla tai julkaisun nimellä. Valitse omistamasi painos formaatin, maan, julkaisuvuoden ja kataloginumeron perusteella.",
+    "search": "Hae Discogsista",
+    "noResults": "Julkaisuja ei löytynyt. Kokeile toista hakua tai lisää nimike käsin.",
+    "changeSelection": "Valitse toinen julkaisu",
+    "loadingDetails": "Haetaan julkaisun tietoja…"
   }
 }

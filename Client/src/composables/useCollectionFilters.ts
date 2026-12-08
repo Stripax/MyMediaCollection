@@ -1,7 +1,11 @@
 import { computed, reactive, watch } from 'vue'
 import { catalogGroupKey, itemCatalogGroups } from '../models/catalogGroups'
+import { itemClassificationTerms, type ClassificationKind } from '../models/classifications'
+import { baseGameFilterKey } from '../models/baseGameFilter'
+import { musicArtistKey } from '../models/music'
 import {
   boardGameKind,
+  boardGameParents,
   hasIndividualSeasons,
   itemVersions,
   versionFormats,
@@ -12,6 +16,12 @@ import {
 
 type ValueFilter = number | '' | 'unknown'
 export interface CollectionFilters {
+  artist: string
+  baseGame: string
+  genres: string
+  topics: string
+  mechanics: string
+  userRating: number | '' | 'unrated'
   group: string
   category: number | ''
   format: ValueFilter
@@ -25,6 +35,12 @@ export interface CollectionFilters {
 
 function defaults(): CollectionFilters {
   return {
+    artist: '',
+    baseGame: '',
+    genres: '',
+    topics: '',
+    mechanics: '',
+    userRating: '',
     group: '',
     category: '',
     format: '',
@@ -63,6 +79,31 @@ export function useCollectionFilters(category: () => CollectionCategory) {
 
   function matches(item: CollectionItem) {
     if (
+      filters.artist &&
+      (item.mediaType !== 5 || musicArtistKey(item.music?.artist) !== filters.artist)
+    )
+      return false
+    if (
+      filters.baseGame &&
+      (item.mediaType !== 4 ||
+        !boardGameParents(item).some((game) => baseGameFilterKey(game) === filters.baseGame))
+    )
+      return false
+    for (const kind of ['genres', 'topics', 'mechanics'] as ClassificationKind[]) {
+      const filter = filters[kind]
+      if (!filter) continue
+      const terms = itemClassificationTerms(item, kind, 'en')
+      if (filter === 'unknown' ? terms.length > 0 : !terms.some((term) => term.key === filter))
+        return false
+    }
+    if (
+      filters.userRating !== '' &&
+      (filters.userRating === 'unrated'
+        ? item.userRating != null
+        : item.userRating == null || item.userRating < filters.userRating)
+    )
+      return false
+    if (
       filters.group &&
       !itemCatalogGroups(item).some((group) => catalogGroupKey(group) === filters.group)
     )
@@ -75,7 +116,7 @@ export function useCollectionFilters(category: () => CollectionCategory) {
   function matchesVersion(item: CollectionItem) {
     if (mediaType.value !== '' && item.mediaType !== mediaType.value) return false
     if (filters.format !== '') {
-      if (item.mediaType !== 1 && item.mediaType !== 2) return false
+      if (item.mediaType !== 1 && item.mediaType !== 2 && item.mediaType !== 5) return false
       const formats = versionFormats(item)
       if (!formats.some((format) => valueMatches(format, filters.format))) return false
     }
