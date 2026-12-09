@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import BookFields from './BookFields.vue'
+import BookDetails from './BookDetails.vue'
+import { emptyBook } from '../models/books'
+
 import MusicFields from './MusicFields.vue'
 import MusicDetails from './MusicDetails.vue'
 import { emptyMusic } from '../models/music'
@@ -53,6 +57,7 @@ import {
   mediaCategories as mediaTypes,
   mediaFormats,
   musicFormats,
+  bookFormats,
   boardGameFormats,
   gamePlatforms,
   gameStoreOptions,
@@ -114,13 +119,19 @@ function catalogImported() {
   emit('saved')
 }
 const music = ref(emptyMusic())
+const book = ref(emptyBook())
 const form = reactive({ MediaType: 1, Name: '', MediaFormat: 1, Info: '' })
 const userRating = ref<number | null>(null)
 watch(
   () => form.MediaType,
   () => {
     if (!props.item) manualGroups.value = []
-    if (form.MediaType === 5 && !musicFormats.some((option) => option.value === form.MediaFormat))
+    if (form.MediaType === 6 && !bookFormats.some((option) => option.value === form.MediaFormat))
+      form.MediaFormat = readCollectionDefaults().bookFormat ?? 11
+    else if (
+      form.MediaType === 5 &&
+      !musicFormats.some((option) => option.value === form.MediaFormat)
+    )
       form.MediaFormat = readCollectionDefaults().musicFormat ?? 7
     else if (
       [1, 2].includes(form.MediaType) &&
@@ -131,7 +142,7 @@ watch(
 )
 const selectedVersion = ref(0)
 const addingVersion = computed(() => !!props.item && selectedVersion.value === -1)
-const canAddVersion = computed(() => !!props.item && [1, 2, 3].includes(props.item.mediaType))
+const canAddVersion = computed(() => !!props.item && [1, 2, 3, 6].includes(props.item.mediaType))
 const versions = computed(() => (props.item ? itemVersions(props.item) : []))
 const selectedOwnedVersion = computed(() =>
   versions.value.find((version) => version.id === selectedVersion.value),
@@ -150,7 +161,9 @@ function versionLabel(version: import('../models/collection').CollectionVersion)
   }
   return versionFormats(version)
     .map((value) => {
-      const option = mediaFormats.find((option) => option.value === value)
+      const option = (form.MediaType === 6 ? bookFormats : mediaFormats).find(
+        (option) => option.value === value,
+      )
       return option ? optionLabel(option) : '—'
     })
     .join(' / ')
@@ -163,7 +176,7 @@ function chooseVersion() {
     selectedStore.value = ''
     isPhysical.value = false
     form.MediaFormat =
-      mediaFormats.find(
+      (form.MediaType === 6 ? bookFormats : mediaFormats).find(
         (option) =>
           !versions.value.some((version) => versionFormats(version).includes(option.value)),
       )?.value ?? 1
@@ -242,7 +255,8 @@ const savedPlatform = computed(() =>
 )
 const isPcGame = computed(() => isVideoGame.value && selectedPlatform.value === pcPlatform)
 const hasMediaFormat = computed(
-  () => form.MediaType === 1 || form.MediaType === 2 || form.MediaType === 5,
+  () =>
+    form.MediaType === 1 || form.MediaType === 2 || form.MediaType === 5 || form.MediaType === 6,
 )
 const formCategory = computed(
   () => mediaTypes.find((type) => type.value === form.MediaType)?.id ?? 'all',
@@ -320,6 +334,7 @@ function finishClose() {
 }
 
 function optionLabel(option: { value: number; label: string }) {
+  if (form.MediaType === 6) return t(option.label)
   return form.MediaType === 5 && option.value !== otherOption
     ? t(`music.formats.${option.value}`)
     : option.value === otherOption
@@ -418,11 +433,19 @@ function prepareForm() {
     })
   } else {
     form.MediaType = mediaTypes.find((type) => type.id === props.category)?.value ?? 1
-    form.MediaFormat = form.MediaType === 5 ? (defaults.musicFormat ?? 7) : defaults.mediaFormat
+    form.MediaFormat =
+      form.MediaType === 6
+        ? (defaults.bookFormat ?? 11)
+        : form.MediaType === 5
+          ? (defaults.musicFormat ?? 7)
+          : defaults.mediaFormat
   }
   music.value = props.item?.music
     ? structuredClone(JSON.parse(JSON.stringify(props.item.music)))
     : emptyMusic()
+  book.value = props.item?.book
+    ? structuredClone(JSON.parse(JSON.stringify(props.item.book)))
+    : emptyBook()
   initialName.value = form.Name
 }
 
@@ -506,6 +529,18 @@ async function save() {
             : {}),
           ...(props.item && selectedVersion.value > 0 ? { VersionId: selectedVersion.value } : {}),
           Name: requestedName,
+          ...(form.MediaType === 6
+            ? {
+                Book: {
+                  ...book.value,
+                  title: requestedName,
+                  pageCount:
+                    book.value.pageCount === null || String(book.value.pageCount) === ''
+                      ? null
+                      : Number(book.value.pageCount),
+                },
+              }
+            : {}),
           ...(form.MediaType === 5 ? { Music: { ...music.value, title: requestedName } } : {}),
           ...(form.MediaType === 2 &&
           !addingVersion.value &&
@@ -513,7 +548,7 @@ async function save() {
             ? { TvFranchise: tvFranchise.value }
             : {}),
           ...(!addingVersion.value &&
-          [1, 3].includes(form.MediaType) &&
+          [1, 3, 6].includes(form.MediaType) &&
           (manualGroups.value.length || props.item?.manualGroups?.length)
             ? { ManualGroups: manualGroups.value }
             : {}),
@@ -599,9 +634,13 @@ async function save() {
   }
 }
 
-function openEditor(target: HTMLElement) {
+function openEditor(target: HTMLElement, versionId = 0) {
   if (!props.item || open.value || pendingSave.value || transitioning.value) return
   prepareForm()
+  if (versionId !== 0 && versions.value.some((version) => version.id === versionId)) {
+    selectedVersion.value = versionId
+    chooseVersion()
+  }
   returnFocusTarget.value = target
   open.value = true
 }
@@ -697,7 +736,7 @@ function reportError(message: string, params: Record<string, string> = {}) {
                 'item-dialog-add': !item,
                 'item-dialog-edit': !!item,
                 'item-dialog-with-details':
-                  !!item?.sourceMetadata || !!item?.music || !!catalogPreview,
+                  !!item?.sourceMetadata || !!item?.book || !!item?.music || !!catalogPreview,
                 'catalog-group-dialog': !!group,
               }"
               :hidden="false"
@@ -705,11 +744,13 @@ function reportError(message: string, params: Record<string, string> = {}) {
               <Dialog.Title class="item-dialog-title">{{
                 group
                   ? t(
-                      group.source === 'TMDB'
-                        ? 'catalogGroups.movieTitle'
-                        : group.source === 'IGDB'
-                          ? 'catalogGroups.gameTitle'
-                          : 'catalogGroups.title',
+                      item?.mediaType === 6
+                        ? 'catalogGroups.bookTitle'
+                        : group.source === 'TMDB'
+                          ? 'catalogGroups.movieTitle'
+                          : group.source === 'IGDB'
+                            ? 'catalogGroups.gameTitle'
+                            : 'catalogGroups.title',
                       { name: group.name },
                     )
                   : t(
@@ -722,11 +763,13 @@ function reportError(message: string, params: Record<string, string> = {}) {
                 {{
                   t(
                     group
-                      ? group.source === 'TMDB'
-                        ? 'catalogGroups.movieDescription'
-                        : group.source === 'IGDB'
-                          ? 'catalogGroups.gameDescription'
-                          : 'catalogGroups.description'
+                      ? item?.mediaType === 6
+                        ? 'catalogGroups.bookDescription'
+                        : group.source === 'TMDB'
+                          ? 'catalogGroups.movieDescription'
+                          : group.source === 'IGDB'
+                            ? 'catalogGroups.gameDescription'
+                            : 'catalogGroups.description'
                       : item
                         ? 'itemForm.editDescription'
                         : 'itemForm.description',
@@ -737,11 +780,11 @@ function reportError(message: string, params: Record<string, string> = {}) {
                 class="item-dialog-body"
                 :class="{
                   'item-dialog-body-with-details':
-                    !!item?.sourceMetadata || !!item?.music || !!catalogPreview,
+                    !!item?.sourceMetadata || !!item?.book || !!item?.music || !!catalogPreview,
                 }"
               >
                 <div
-                  v-if="editPosterUrl || editMetadata || item?.music"
+                  v-if="editPosterUrl || editMetadata || item?.book || item?.music"
                   class="item-dialog-source"
                   :class="{ 'item-dialog-source-with-poster': editPosterUrl && !posterFailed }"
                 >
@@ -784,7 +827,11 @@ function reportError(message: string, params: Record<string, string> = {}) {
                     </component>
                   </ToolbarTooltip>
                   <Transition name="details-fade" mode="out-in">
-                    <MusicDetails v-if="item?.music && form.MediaType === 5" :music="item.music" />
+                    <BookDetails v-if="item?.book" :book="item.book" />
+                    <MusicDetails
+                      v-else-if="item?.music && form.MediaType === 5"
+                      :music="item.music"
+                    />
                     <CollectionSourceDetails
                       v-else-if="editMetadata"
                       :key="
@@ -876,7 +923,7 @@ function reportError(message: string, params: Record<string, string> = {}) {
                         @saved="catalogImported"
                       />
                       <LinkFranchiseItem
-                        v-if="item && [1, 3].includes(item.mediaType)"
+                        v-if="item && [1, 3, 6].includes(item.mediaType)"
                         :group="group"
                         :media-type="item.mediaType"
                         :items="items"
@@ -977,6 +1024,10 @@ function reportError(message: string, params: Record<string, string> = {}) {
                           maxlength="300"
                         />
                       </label>
+                      <BookFields
+                        v-if="form.MediaType === 6 && !item?.book?.googlebooksId"
+                        v-model="book"
+                      />
                       <MusicFields
                         v-if="form.MediaType === 5 && !item?.music?.discogsId"
                         v-model="music"
@@ -988,7 +1039,7 @@ function reportError(message: string, params: Record<string, string> = {}) {
                         :session-key="`${open}:${item?.id ?? 'new'}`"
                       />
                       <ManualFranchiseField
-                        v-if="[1, 3].includes(form.MediaType) && !addingVersion"
+                        v-if="[1, 3, 6].includes(form.MediaType) && !addingVersion"
                         ref="manualFranchiseField"
                         v-model="manualGroups"
                         :media-type="form.MediaType"
@@ -1075,7 +1126,11 @@ function reportError(message: string, params: Record<string, string> = {}) {
                               {{ t('itemForm.chooseFormat') }}
                             </option>
                             <option
-                              v-for="format in form.MediaType === 5 ? musicFormats : mediaFormats"
+                              v-for="format in form.MediaType === 6
+                                ? bookFormats
+                                : form.MediaType === 5
+                                  ? musicFormats
+                                  : mediaFormats"
                               :key="format.value"
                               :value="format.value"
                             >

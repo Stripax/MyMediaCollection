@@ -151,10 +151,19 @@ watch(
 <template>
   <header class="top-bar">
     <div class="top-bar-brand">
-      <RouterLink class="brand" :to="{ name: 'home' }">
-        <img :src="brandIcon" class="brand-icon" width="32" height="32" alt="" aria-hidden="true" />
-        <span>{{ t('title') }}</span>
-      </RouterLink>
+      <ToolbarTooltip v-slot="{ describedby }" :text="t('homeTooltip')" class="brand-tooltip">
+        <RouterLink class="brand" :to="{ name: 'home' }" :aria-describedby="describedby">
+          <img
+            :src="brandIcon"
+            class="brand-icon"
+            width="32"
+            height="32"
+            alt=""
+            aria-hidden="true"
+          />
+          <span>{{ t('title') }}</span>
+        </RouterLink>
+      </ToolbarTooltip>
       <span class="toolbar-divider" aria-hidden="true" />
       <VersionHistoryDialog />
     </div>

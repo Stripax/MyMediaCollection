@@ -1,6 +1,13 @@
-import { mediaFormats, gamePlatforms, boardGameFormats, musicFormats } from './collection'
+import {
+  mediaFormats,
+  gamePlatforms,
+  boardGameFormats,
+  musicFormats,
+  bookFormats,
+} from './collection'
 
 export interface CollectionDefaults {
+  bookFormat?: number
   musicFormat?: number
   mediaFormat: number
   gamePlatform: number | ''
@@ -8,6 +15,7 @@ export interface CollectionDefaults {
   isPhysical: boolean
 }
 const original: CollectionDefaults = {
+  bookFormat: 11,
   musicFormat: 7,
   mediaFormat: 1,
   gamePlatform: '',
@@ -16,6 +24,7 @@ const original: CollectionDefaults = {
 }
 const session = { ...original }
 const keys = {
+  bookFormat: 'mmc-default-book-format',
   musicFormat: 'mmc-default-music-format',
   mediaFormat: 'mmc-default-media-format',
   gamePlatform: 'mmc-default-game-platform',
@@ -32,6 +41,12 @@ function readStoredValue<T>(key: string, values: readonly T[], fallback: T, sess
 }
 export function readCollectionDefaults(): CollectionDefaults {
   return {
+    bookFormat: readStoredValue(
+      keys.bookFormat,
+      bookFormats.map((option) => option.value),
+      11,
+      session.bookFormat ?? 11,
+    ),
     musicFormat: readStoredValue(
       keys.musicFormat,
       musicFormats.map((entry) => entry.value),

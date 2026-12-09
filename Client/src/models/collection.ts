@@ -6,6 +6,7 @@ export const mediaCategories = [
   { id: 'videoGames', value: 3, label: 'sidebar.videoGames' },
   { id: 'boardGames', value: 4, label: 'sidebar.boardGames' },
   { id: 'music', value: 5, label: 'sidebar.music' },
+  { id: 'books', value: 6, label: 'sidebar.books' },
 ] as const
 
 export const otherOption = 99
@@ -16,6 +17,14 @@ export const mediaFormats = [
   { value: 6, label: '3D Blu-ray' },
   { value: 3, label: '4K UHD Blu-ray' },
   { value: otherOption, label: 'Other' },
+] as const
+
+export const bookFormats = [
+  { value: 11, label: 'books.formats.11' },
+  { value: 12, label: 'books.formats.12' },
+  { value: 13, label: 'books.formats.13' },
+  { value: 14, label: 'books.formats.14' },
+  { value: 99, label: 'common.other' },
 ] as const
 
 export const musicFormats = [
@@ -168,6 +177,7 @@ export function versionFormats(version: CollectionVersion): (number | null)[] {
 }
 
 export interface CollectionItem {
+  book?: import('./books').BookMetadata | null
   music?: import('./music').MusicMetadata | null
   userRating?: number | null
   manualGroups?: import('./catalogGroups').CatalogGroup[] | null

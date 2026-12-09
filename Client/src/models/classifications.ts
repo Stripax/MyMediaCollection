@@ -35,6 +35,13 @@ export function itemClassificationTerms(
   kind: ClassificationKind,
   locale: string,
 ) {
+  if (item.mediaType === 6 && kind === 'genres')
+    return (item.book?.genres ?? []).map((name, index) => ({
+      id: index + 1,
+      name,
+      source: 'Google Books',
+      key: 'Google Books:genres:' + name.trim().toLowerCase(),
+    }))
   if (item.mediaType === 5 && kind === 'genres')
     return (item.music?.genres ?? []).map((name, index) => ({
       id: index + 1,

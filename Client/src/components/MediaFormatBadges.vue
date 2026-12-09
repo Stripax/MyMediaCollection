@@ -6,6 +6,7 @@ import type { CollectionFilters } from '../composables/useCollectionFilters'
 import {
   mediaFormats,
   musicFormats,
+  bookFormats,
   otherOption,
   itemVersions,
   hasIndividualSeasons,
@@ -22,6 +23,8 @@ const emit = defineEmits<{
 const { t } = useI18n({ useScope: 'global' })
 const formats = computed(() => [...new Set(itemVersions(props.item).flatMap(versionFormats))])
 function label(value: number | null) {
+  if (props.item.mediaType === 6)
+    return t(bookFormats.find((option) => option.value === value)?.label ?? 'common.other')
   if (props.item.mediaType === 5 && value !== null && value !== otherOption)
     return t(`music.formats.${value}`)
   return value === otherOption

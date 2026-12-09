@@ -24,15 +24,18 @@ public sealed partial class CollectionRepository
         if (wishes.Any(wish => CollectionDuplicates.Matches(identity,
             WishlistIdentity(-wish.Id, wish.Name, wish.MediaType, wish.MediaFormat, wish.Platform, wish.Metadata))))
             throw new WishlistConflictException("duplicate");
-        var owned = (await ReadItemsAsync(db, ct, transaction, request.MediaType))
-            .Where(item => CollectionDuplicates.SameItem(identity, item)).ToArray();
+        var collection = await ReadItemsAsync(db, ct, transaction, request.MediaType);
+        var owned = collection.Where(item => CollectionDuplicates.SameItem(identity, item)).ToArray();
+        var ownedInBox = collection.Where(item => item.IsCollection).Any(box => box.CollectionContents.Any(member =>
+            CollectionDuplicates.SameItem(identity, box with { IsCollection = false, Name = member.Name, TmdbId = member.TmdbId,
+                SourceMetadata = member.SourceMetadata, LocalizedTitles = null })));
         if (owned.Any(item => CollectionDuplicates.Matches(identity, item)))
             throw new WishlistConflictException("alreadyOwned");
         var parameters = new { Id = id, Name = request.Name.Trim(), request.MediaType, request.MediaFormat, request.Platform, Info = request.Info?.Trim(), request.Source, MetadataJson = request.Source is null ? null : request.Metadata?.GetRawText() };
         var sql = id.HasValue ? "UPDATE Wishlist SET Name=@Name,MediaType=@MediaType,MediaFormat=@MediaFormat,Platform=@Platform,Info=@Info,Source=@Source,MetadataJson=@MetadataJson,UpdatedAt=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE Id=@Id RETURNING *" :
          "INSERT INTO Wishlist(Name,MediaType,MediaFormat,Platform,Info,Source,MetadataJson,CreatedAt) VALUES(@Name,@MediaType,@MediaFormat,@Platform,@Info,@Source,@MetadataJson,strftime('%Y-%m-%dT%H:%M:%fZ','now')) RETURNING *";
         var result = await db.QuerySingleOrDefaultAsync<WishlistEntry>(new CommandDefinition(sql, parameters, transaction, cancellationToken: ct));
-        if (result is not null) result.AlreadyInCollection = owned.Length > 0;
+        if (result is not null) result.AlreadyInCollection = owned.Length > 0 || ownedInBox;
         transaction.Commit();
         return result;
     }
@@ -50,6 +53,10 @@ public sealed partial class CollectionRepository
                     if (title.Value.ValueKind == JsonValueKind.String) titles[title.Name] = title.Value.GetString()!;
         }
         return new CollectionItem { Id = id, Name = name, MediaType = type, MediaFormat = format, Platform = platform,
+            BookJson = type == MediaType.Book && metadata is { ValueKind: JsonValueKind.Object } bookData ? JsonSerializer.Serialize(new BookMetadata {
+ GooglebooksId = bookData.TryGetProperty("googlebooksId",out var bookId) && bookId.ValueKind==JsonValueKind.String ? bookId.GetString() : null,
+ Authors = bookData.TryGetProperty("authors",out var authors) && authors.ValueKind==JsonValueKind.Array ? authors.EnumerateArray().Where(value=>value.ValueKind==JsonValueKind.String).Select(value=>value.GetString()!).ToArray() : [],
+ Isbn = bookData.TryGetProperty("isbn",out var isbn) && isbn.ValueKind==JsonValueKind.Array ? isbn.EnumerateArray().Where(value=>value.ValueKind==JsonValueKind.String).Select(value=>value.GetString()!).ToArray() : [] }) : null,
             MusicJson = type == MediaType.Music ? JsonSerializer.Serialize(new MusicMetadata { DiscogsId = (int?)SourceId("discogsId"), Artist = metadata is { ValueKind: JsonValueKind.Object } music && music.TryGetProperty("artist", out var artist) && artist.ValueKind == JsonValueKind.String ? artist.GetString()! : "" }) : null,
             TmdbId = SourceId("tmdbId"), IgdbId = SourceId("igdbId"), BggId = SourceId("bggId"), LocalizedTitles = titles };
     }
@@ -66,9 +73,11 @@ public sealed partial class CollectionRepository
             throw new CollectionValidationException("The wishlist selection is no longer available.");
         if (wish.Source is not null && wish.Metadata is { } metadata)
         {
-            var original = metadata.GetProperty(wish.Source + "Id").GetInt64();
+            var original = metadata.GetProperty(wish.Source + "Id").ToString();
             var actual = wish.Source switch { "tmdb" => item.TmdbId, "igdb" => item.IgdbId, "discogs" => item.Music?.DiscogsId, _ => item.BggId };
-            if (actual != original) throw new CollectionValidationException("The wishlist source does not match the title.");
+            if ((wish.Source == "googlebooks" ? item.Book?.GooglebooksId : actual?.ToString()) != original &&
+                !(wish.Source == "googlebooks" && CollectionDuplicates.SameItem(WishlistIdentity(long.MinValue, wish.Name, wish.MediaType, wish.MediaFormat, wish.Platform, wish.Metadata), item)))
+                throw new CollectionValidationException("The wishlist source does not match the title.");
         }
         await db.ExecuteAsync(new CommandDefinition("DELETE FROM Wishlist WHERE Id=@id", new { id }, transaction, cancellationToken: ct));
     }

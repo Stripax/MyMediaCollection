@@ -162,6 +162,60 @@ No Discogs account collection or wantlist is modified. API routes:
 `GET /api/discogs/search?query=artist+album&page=1`,
 `GET /api/discogs/details?discogsId=123`, `POST /api/discogs/import`.
 
+### Books and Google Books
+
+The **Books / Kirjat** category supports manual entry and Google Books searches by
+title, author or ISBN (for example `9789510365694`). Plain ISBN-10/ISBN-13 numbers,
+including separators or an ISBN label, are automatically sent using Google's
+`isbn:` search operator. Title/author and combined advanced queries remain unchanged.
+Select the correct edition
+and choose hardcover, paperback, e-book, audiobook or Other. The book format is a
+personal choice; Google Books does not reliably supply a physical binding type.
+Details may include authors, subtitle, description, cover, publisher, publication
+date, ISBNs, page count, language, categories and available user rating/count.
+Missing provider fields remain unknown. HTML descriptions are rendered as text.
+Cover links open Google Books in a new tab. Genre/category tags and filters,
+personal half-star ratings, multiple formats, editing, deletion/undo and wishlist
+transfers use the existing collection workflow. Default book format is set in Settings.
+
+The backend keeps the API key out of the browser and caches search/detail responses.
+Configure the key from the repository root, then restart the backend:
+
+```powershell
+dotnet user-secrets set "GoogleBooks:ApiKey" "YOUR_API_KEY" --project Backend/MyMediaCollection.API
+```
+
+The environment variable `GoogleBooks__ApiKey` is also supported. Enable the
+Google Books API for the key's Google Cloud project. Do not commit the key.
+API routes are `GET /api/googlebooks/search?query=...&page=1`,
+`GET /api/googlebooks/details?id=...` and `POST /api/googlebooks/import`.
+The import endpoint fetches authoritative metadata on the server.
+
+Migration **027** adds `BookJson` to Collection and extends Wishlist without
+changing existing category/format numbers. Apply it after migration 026 to each
+database copy you use (development and the published Windows app are separate):
+
+```powershell
+node scripts/migrate-books.mjs "Backend/MyMediaCollection.API/Data/MyMediaCollection.db"
+```
+
+The helper verifies a SQLite backup first, checks the migrated database and skips
+already migrated databases. There are no automatic startup migrations. Google
+Books data follows the provider's terms, separately from the source code license.
+Reference: [Google Books API](https://developers.google.com/books/docs/v1/using).
+
+Books can be linked to a **Book series / Kirjasarja** during manual entry,
+Google Books import or editing. Search existing series or create a new one;
+series are stored locally, separately from movie and game franchises. The series
+tag filters the table, and the series information button opens the books in your
+collection. Migration **028** extends the existing local series table while
+preserving series IDs and memberships. Apply it after migration 027 (the helper
+creates and verifies a database backup first):
+
+```powershell
+node scripts/migrate-book-series.mjs "Backend/MyMediaCollection.API/Data/MyMediaCollection.db"
+```
+
 ### Wishlist
 
 The toolbar's **Wishlist / Toivelista** link opens a persistent wishlist. Add
@@ -175,6 +229,12 @@ format/platform with HTTP 409 (`duplicate` or `alreadyOwned`). Provider IDs iden
 imported titles; manual titles use normalized names within their category.
 Another format/platform remains allowed and reports when the title is already
 owned in another version. Validation and saving share one SQLite transaction.
+
+Movies inside owned box sets also produce an ownership warning and owned-version
+tags, while allowing a wish for a separate copy. Owned tags open the actual item
+or box editor. Multiple wishes for the same title share one table row, with
+**Multiple / Monta** in the format/platform column. Select a wished-version tag
+before editing, transferring or deleting that particular wish; other wishes remain.
 
 Each row supports additional information, editing, adding to the collection
 and confirmed deletion. **Add to collection** opens the normal collection form

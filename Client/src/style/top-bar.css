@@ -27,6 +27,10 @@
 .brand:hover {
   text-decoration: underline;
 }
+.brand-tooltip .toolbar-tooltip-content {
+  left: 0;
+  transform: none;
+}
 
 .brand:focus-visible {
   outline: 3px solid var(--accent);

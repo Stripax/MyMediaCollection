@@ -2,12 +2,15 @@
 import { Dialog } from '@ark-ui/vue/dialog'
 import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import BookImportDialog from './BookImportDialog.vue'
 import CatalogImportDialog from './CatalogImportDialog.vue'
 import CollectionItemDialog from './CollectionItemDialog.vue'
 import WishlistItemDialog from './WishlistItemDialog.vue'
 import CollectionInfoDialog from './CollectionInfoDialog.vue'
 import ToolbarTooltip from './ToolbarTooltip.vue'
 import ToolbarIcon from './ToolbarIcon.vue'
+import { useTableRowLeave } from '../composables/useTableRowLeave'
+import { wishlistOwnedItems, groupWishlist } from '../models/catalogPresence'
 import { useSnackbar, snackbarElements } from '../composables/useSnackbar'
 import { useCollectionRefresh } from '../composables/useCollectionRefresh'
 import {
@@ -21,12 +24,18 @@ import { itemSourceName, itemSourceTooltip } from '../models/itemSources'
 import {
   mediaFormats,
   musicFormats,
+  bookFormats,
   boardGameFormats,
   gamePlatforms,
   mediaCategories,
   otherOption,
+  itemVersions,
+  versionFormats,
+  type CollectionItem,
 } from '../models/collection'
+import '../style/collection-table.css'
 import '../style/wishlist.css'
+const { beforeLeave, afterLeave, cancel } = useTableRowLeave()
 const { t } = useI18n({ useScope: 'global' })
 const { show } = useSnackbar(),
   { refresh } = useCollectionRefresh()
@@ -34,6 +43,69 @@ const open = ref(false),
   loading = ref(false),
   failed = ref(false)
 const entries = ref<WishlistEntry[]>([])
+const selectedWishes = ref<Record<number, number>>({})
+let nextRowId = 0
+const groups = ref<{ rowId: number; wishes: WishlistEntry[] }[]>([])
+watch(
+  entries,
+  (entries) => {
+    const claimed = new Set<number>()
+    groups.value = groupWishlist(entries).map((wishes) => {
+      const rowId =
+        groups.value.find(
+          (group) =>
+            !claimed.has(group.rowId) &&
+            group.wishes.some((previous) => wishes.some((wish) => wish.id === previous.id)),
+        )?.rowId ?? ++nextRowId
+      claimed.add(rowId)
+      return { rowId, wishes }
+    })
+  },
+  { flush: 'sync' },
+)
+const rows = computed(() =>
+  groups.value.map(({ rowId, wishes }) => {
+    const first = wishes[0]!
+    const active = wishes.find((wish) => wish.id === selectedWishes.value[rowId]) ?? first
+    return { ...active, rowId, wishes }
+  }),
+)
+const ownedItems = ref<CollectionItem[]>([])
+const ownedFailed = ref(false)
+const ownedEditing = ref<CollectionItem | null>(null)
+const ownedEditor = ref<InstanceType<typeof CollectionItemDialog> | null>(null)
+const ownedCategory = computed(
+  () =>
+    mediaCategories.find((category) => category.value === ownedEditing.value?.mediaType)?.id ??
+    'all',
+)
+const ownedVersions = computed(
+  () =>
+    new Map(
+      entries.value.map((entry) => [
+        entry.id,
+        wishlistOwnedItems(entry, ownedItems.value).flatMap((item) =>
+          itemVersions(item).flatMap((version) =>
+            (item.mediaType === 3 ? [null] : versionFormats(version)).map((format) => ({
+              key: `${item.id}-${version.id}-${format}`,
+              item,
+              versionId: version.id,
+              label: variant({
+                mediaType: item.mediaType,
+                mediaFormat: format,
+                platform: version.platform ?? null,
+              }),
+            })),
+          ),
+        ),
+      ]),
+    ),
+)
+async function editOwned(item: CollectionItem, versionId: number, target: HTMLElement) {
+  ownedEditing.value = item
+  await nextTick()
+  ownedEditor.value?.openEditor(addTrigger.value ?? target, versionId)
+}
 const editOpen = ref(false),
   editing = ref<WishlistEntry | null>(null)
 const deleting = ref<WishlistEntry | null>(null),
@@ -41,6 +113,7 @@ const deleting = ref<WishlistEntry | null>(null),
   deletingBusy = ref(false)
 const transferEntry = ref<WishlistEntry | null>(null)
 const addTrigger = ref<HTMLButtonElement | null>(null)
+const books = ref<InstanceType<typeof BookImportDialog> | null>(null)
 const manual = ref<InstanceType<typeof CollectionItemDialog> | null>(null)
 const tmdb = ref<InstanceType<typeof CatalogImportDialog> | null>(null),
   igdb = ref<InstanceType<typeof CatalogImportDialog> | null>(null),
@@ -52,10 +125,25 @@ const transferCategory = computed(() =>
 async function load() {
   loading.value = true
   failed.value = false
+  ownedFailed.value = false
   try {
-    const response = await fetch('/api/wishlist')
+    const [response, owned] = await Promise.all([
+      fetch('/api/wishlist'),
+      fetch('/api/collection')
+        .then(async (response) => {
+          if (!response.ok) throw Error('Failed')
+          const items = await response.json()
+          if (!Array.isArray(items)) throw Error('Failed')
+          return items as CollectionItem[]
+        })
+        .catch(() => {
+          ownedFailed.value = true
+          return [] as CollectionItem[]
+        }),
+    ])
     if (!response.ok) throw Error('Failed')
     entries.value = await response.json()
+    ownedItems.value = owned
   } catch {
     failed.value = true
   } finally {
@@ -64,23 +152,27 @@ async function load() {
 }
 watch(open, (value) => {
   if (value) void load()
+  else cancel()
 })
 function edit(entry: WishlistEntry | null) {
   editing.value = entry
   editOpen.value = true
 }
-function variant(entry: WishlistEntry) {
+function variant(entry: Pick<WishlistEntry, 'mediaType' | 'mediaFormat' | 'platform'>) {
   const options =
-    entry.mediaType === 5
-      ? musicFormats
-      : entry.mediaType === 3
-        ? gamePlatforms
-        : entry.mediaType === 4
-          ? boardGameFormats
-          : mediaFormats
+    entry.mediaType === 6
+      ? bookFormats
+      : entry.mediaType === 5
+        ? musicFormats
+        : entry.mediaType === 3
+          ? gamePlatforms
+          : entry.mediaType === 4
+            ? boardGameFormats
+            : mediaFormats
   const option = options.find(
     (option) => option.value === (entry.mediaType === 3 ? entry.platform : entry.mediaFormat),
   )
+  if (entry.mediaType === 6 && option) return t(option.label)
   if (entry.mediaType === 5 && option && option.value !== otherOption)
     return t(`music.formats.${option.value}`)
   return !option
@@ -100,6 +192,8 @@ async function transfer(entry: WishlistEntry) {
   transferEntry.value = entry
   await nextTick()
   if (!entry.source) manual.value?.openWish(entry, addTrigger.value ?? undefined)
+  else if (entry.source === 'googlebooks')
+    await books.value?.openWish(entry, addTrigger.value ?? undefined)
   else
     await { tmdb: tmdb.value, igdb: igdb.value, bgg: bgg.value, discogs: discogs.value }[
       entry.source
@@ -130,7 +224,11 @@ const paths = {
 </script>
 <template>
   <Dialog.Root v-model:open="open" :persistent-elements="snackbarElements()" lazy-mount>
-    <Dialog.Trigger class="wishlist-link" type="button">{{ t('wishlist.title') }}</Dialog.Trigger>
+    <ToolbarTooltip v-slot="{ describedby }" :text="t('wishlist.openTooltip')">
+      <Dialog.Trigger class="wishlist-link" type="button" :aria-describedby="describedby"
+        ><ToolbarIcon name="heart" /><span>{{ t('wishlist.title') }}</span></Dialog.Trigger
+      >
+    </ToolbarTooltip>
     <Teleport to="body"
       ><Transition name="item-modal"
         ><div v-if="open" class="item-dialog-layer">
@@ -170,6 +268,7 @@ const paths = {
                   wishlist
                   @saved="load"
                 />
+                <BookImportDialog wishlist @saved="load" />
               </div>
               <p v-if="loading" role="status">{{ t('wishlist.loading') }}</p>
               <p v-if="failed" role="alert">
@@ -177,6 +276,7 @@ const paths = {
                 <button type="button" @click="load">{{ t('catalogGroups.retry') }}</button>
               </p>
               <div class="wishlist-table-scroll">
+                <p v-if="ownedFailed" role="status">{{ t('wishlist.ownedUnavailable') }}</p>
                 <table class="collection-table wishlist-table">
                   <thead>
                     <tr>
@@ -186,8 +286,19 @@ const paths = {
                       <th>{{ t('collection.actions') }}</th>
                     </tr>
                   </thead>
-                  <tbody>
-                    <tr v-for="entry in entries" :key="entry.id" :data-wish-id="entry.id">
+                  <TransitionGroup
+                    tag="tbody"
+                    name="collection-row"
+                    @before-leave="beforeLeave"
+                    @after-leave="afterLeave"
+                    @leave-cancelled="afterLeave"
+                  >
+                    <tr
+                      v-for="entry in rows"
+                      :key="entry.rowId"
+                      :data-wish-id="entry.id"
+                      class="collection-item-row"
+                    >
                       <td>
                         <div class="wishlist-name">
                           <ToolbarTooltip
@@ -220,15 +331,64 @@ const paths = {
                                 loading="lazy"
                               />
                             </component> </ToolbarTooltip
-                          ><span v-else class="wishlist-cover-space" /><span
-                            class="wishlist-name-text"
-                            :title="entry.name"
-                            >{{ entry.name }}</span
-                          >
+                          ><span v-else class="wishlist-cover-space" />
+                          <div class="wishlist-name-details">
+                            <span class="wishlist-name-text" :title="entry.name">{{
+                              entry.name
+                            }}</span>
+                            <div v-if="entry.wishes.length > 1" class="wishlist-desired-tags">
+                              <ToolbarTooltip
+                                v-for="wish in entry.wishes"
+                                :key="wish.id"
+                                v-slot="{ describedby }"
+                                :text="t('wishlist.selectVersion', { version: variant(wish) })"
+                                portal
+                              >
+                                <button
+                                  type="button"
+                                  class="wishlist-desired-tag"
+                                  :aria-pressed="wish.id === entry.id"
+                                  :aria-describedby="describedby"
+                                  @click="selectedWishes[entry.rowId] = wish.id"
+                                >
+                                  {{ variant(wish) }}
+                                </button>
+                              </ToolbarTooltip>
+                            </div>
+                            <div class="wishlist-owned-tags">
+                              <ToolbarTooltip
+                                v-for="version in ownedVersions.get(entry.id)"
+                                :key="version.key"
+                                v-slot="{ describedby }"
+                                :text="t('wishlist.editOwnedVersion', { version: version.label })"
+                                portal
+                              >
+                                <button
+                                  type="button"
+                                  class="wishlist-owned-tag"
+                                  :aria-describedby="describedby"
+                                  :aria-label="
+                                    t('wishlist.editOwnedVersion', { version: version.label })
+                                  "
+                                  @click="
+                                    editOwned(
+                                      version.item,
+                                      version.versionId,
+                                      $event.currentTarget as HTMLElement,
+                                    )
+                                  "
+                                >
+                                  {{ t('wishlist.ownedVersion', { version: version.label }) }}
+                                </button>
+                              </ToolbarTooltip>
+                            </div>
+                          </div>
                         </div>
                       </td>
                       <td>{{ category(entry) }}</td>
-                      <td>{{ variant(entry) }}</td>
+                      <td>
+                        {{ entry.wishes.length > 1 ? t('wishlist.multiple') : variant(entry) }}
+                      </td>
                       <td>
                         <div class="collection-row-actions wishlist-row-actions">
                           <CollectionInfoDialog :item="wishInfoItem(entry)" />
@@ -280,7 +440,7 @@ const paths = {
                         </div>
                       </td>
                     </tr>
-                  </tbody>
+                  </TransitionGroup>
                 </table>
                 <p v-if="!loading && !entries.length && !failed">{{ t('wishlist.empty') }}</p>
               </div>
@@ -289,7 +449,19 @@ const paths = {
                   t('catalogGroups.close')
                 }}</Dialog.CloseTrigger>
               </div>
+              <BookImportDialog ref="books" hide-trigger @saved="transferred" />
               <WishlistItemDialog v-model:open="editOpen" :entry="editing" @saved="load" />
+              <CollectionItemDialog
+                v-if="ownedEditing"
+                ref="ownedEditor"
+                nested
+                hide-trigger
+                :item="ownedEditing"
+                :items="ownedItems"
+                :category="ownedCategory"
+                @saved="transferred"
+                @closed="ownedEditing = null"
+              />
               <CollectionItemDialog
                 nested
                 ref="manual"

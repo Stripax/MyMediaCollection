@@ -15,7 +15,7 @@ public sealed partial class CollectionRepository
         using var transaction = connection.BeginTransaction(deferred: false);
         var item = (await ReadItemsAsync(connection, cancellationToken, transaction)).FirstOrDefault(item => item.Id == itemId);
         if (item is null) return null;
-        if (item.MediaType is not (MediaType.Movie or MediaType.TvSeries or MediaType.VideoGame) || request.MediaType != item.MediaType)
+        if (item.MediaType is not (MediaType.Movie or MediaType.TvSeries or MediaType.VideoGame or MediaType.Book) || request.MediaType != item.MediaType)
             throw new CollectionValidationException("Select a platform or format for this item's category.");
         var version = new CollectionVersion
         {
@@ -50,7 +50,7 @@ public sealed partial class CollectionRepository
         using var transaction = connection.BeginTransaction(deferred: false);
         var item = (await ReadItemsAsync(connection, cancellationToken, transaction)).FirstOrDefault(item => item.Id == itemId);
         var version = item?.Versions.FirstOrDefault(version => version.Id == versionId);
-        if (item is null || version is null || item.MediaType is not (MediaType.Movie or MediaType.TvSeries or MediaType.VideoGame)) return (null, null, null);
+        if (item is null || version is null || item.MediaType is not (MediaType.Movie or MediaType.TvSeries or MediaType.VideoGame or MediaType.Book)) return (null, null, null);
         if (version.DeletionToken != deletionToken) return (null, "collection_version_changed", null);
         if (item.Versions.Count <= 1) return (null, "collection_last_version", null);
         string? undoToken = null;
@@ -115,7 +115,7 @@ public sealed partial class CollectionRepository
         var related = candidates.Where(candidate => CollectionDuplicates.SameItem(item, candidate)).ToArray();
         var duplicate = related.FirstOrDefault(candidate => CollectionDuplicates.Matches(item, candidate));
         if (duplicate is not null) throw new DuplicateCollectionItemException(duplicate);
-        if (item.MediaType is not (MediaType.Movie or MediaType.TvSeries or MediaType.VideoGame) || related.Length == 0) return item;
+        if (item.MediaType is not (MediaType.Movie or MediaType.TvSeries or MediaType.VideoGame or MediaType.Book) || related.Length == 0) return item;
         var existing = related.OrderBy(candidate => candidate.Id).First();
         foreach (var version in item.Versions)
             await connection.ExecuteAsync(new CommandDefinition(
@@ -151,7 +151,7 @@ public sealed partial class CollectionRepository
         using var transaction = connection.BeginTransaction(deferred: false);
         var merged = 0;
         var items = (await ReadItemsAsync(connection, cancellationToken, transaction)).ToList();
-        var ids = items.Where(item => item.MediaType is MediaType.Movie or MediaType.TvSeries or MediaType.VideoGame)
+        var ids = items.Where(item => item.MediaType is MediaType.Movie or MediaType.TvSeries or MediaType.VideoGame or MediaType.Book)
             .Select(item => item.Id).OrderDescending().ToArray();
         foreach (var id in ids)
         {

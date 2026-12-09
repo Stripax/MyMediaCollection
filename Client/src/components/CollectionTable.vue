@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import BookImportDialog from './BookImportDialog.vue'
+import GoogleBooksAttribution from './GoogleBooksAttribution.vue'
 import '../style/collection-actions.css'
 import CollectionInfoDialog from './CollectionInfoDialog.vue'
 import CollectionFilters from './CollectionFilters.vue'
@@ -387,7 +389,12 @@ const filteredItems = computed(() => {
     const { kind, direction } = ratingSort.value
     const score = (item: CollectionItem) => {
       if (kind === 'own') return item.userRating ?? null
-      const rating = item.mediaType === 5 ? item.music?.ratings : item.sourceMetadata?.ratings
+      const rating =
+        item.mediaType === 6
+          ? item.book?.ratings
+          : item.mediaType === 5
+            ? item.music?.ratings
+            : item.sourceMetadata?.ratings
       return rating?.average != null && rating.scale > 0 ? rating.average / rating.scale : null
     }
     return filtered.sort((a, b) => {
@@ -579,6 +586,7 @@ function finishRowLeave(element: Element) {
           source="discogs"
           @saved="itemChanged"
         />
+        <BookImportDialog v-if="category === 'all' || category === 'books'" @saved="itemChanged" />
       </div>
     </section>
     <section class="collection-search-section" :aria-label="t('collection.searchSectionTitle')">
@@ -858,7 +866,12 @@ function finishRowLeave(element: Element) {
                   </div>
                   <CollectionTagScroller>
                     <MediaFormatBadges
-                      v-if="item.mediaType === 1 || item.mediaType === 2 || item.mediaType === 5"
+                      v-if="
+                        item.mediaType === 1 ||
+                        item.mediaType === 2 ||
+                        item.mediaType === 5 ||
+                        item.mediaType === 6
+                      "
                       :item="item"
                       :filters="filters"
                       @select="toggleTag"
@@ -1091,6 +1104,7 @@ function finishRowLeave(element: Element) {
     <IgdbAttribution v-if="filteredItems.some((item) => item.igdbId)" />
     <BggAttribution v-if="filteredItems.some((item) => item.bggId)" />
     <DiscogsAttribution v-if="filteredItems.some((item) => item.music?.discogsId)" />
+    <GoogleBooksAttribution v-if="filteredItems.some((item) => item.book?.googlebooksId)" />
   </section>
 </template>
 

@@ -204,7 +204,7 @@ describe('Collection table in the application', () => {
     const { app, i18n } = await mountApp()
     expect(rowNames(app)).toEqual(['Tappajahai', 'Oma kopio', 'Manual name'])
     expect(app.findAll('.collection-section .service-attribution')).toHaveLength(1)
-    expect(app.findAll('footer .service-attribution')).toHaveLength(4)
+    expect(app.findAll('footer .service-attribution')).toHaveLength(5)
     i18n.global.locale.value = 'en'
     await app.vm.$nextTick()
     expect(rowNames(app)).toEqual(['Jaws', 'Oma kopio', 'Manual name'])

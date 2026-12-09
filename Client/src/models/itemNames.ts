@@ -13,6 +13,9 @@ export function displayItemName(item: CollectionItem, locale: string) {
       ? title
       : `${artist} - ${title}`
   }
+  if (item.book?.subtitle) {
+    return `${item.book.title}: ${item.book.subtitle}`
+  }
   if (!hasTmdbNames(item) || item.isNameCustom !== false) return item.name
   const language = locale.startsWith('fi') ? 'fi' : 'en'
   return (
@@ -33,6 +36,7 @@ export function searchableItemNames(item: CollectionItem) {
     : [item.name]
   return [
     ...names,
+    ...(item.book ? [...item.book.authors, ...item.book.isbn, item.book.title] : []),
     ...(item.mediaType === 5 ? [displayItemName(item, 'en')] : []),
     ...(item.music ? [item.music.artist, item.music.title, item.music.catalogNumber] : []),
     ...(item.collectionContents?.map((entry) => entry.name) ?? []),

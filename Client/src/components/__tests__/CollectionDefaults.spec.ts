@@ -84,6 +84,7 @@ describe('New-item defaults', () => {
     localStorage.setItem('mmc-default-board-game-format', '1')
     localStorage.setItem('mmc-default-game-is-physical', 'invalid')
     expect(readCollectionDefaults()).toEqual({
+      bookFormat: 11,
       musicFormat: 7,
       mediaFormat: 1,
       gamePlatform: '',

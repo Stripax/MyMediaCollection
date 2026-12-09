@@ -1,4 +1,5 @@
 {
+  "homeTooltip": "Back to home",
   "appSettings": {
     "title": "Settings",
     "savedAutomatically": "Settings are saved automatically in this browser.",
@@ -10,7 +11,8 @@
     "noDefault": "No default",
     "rainHint": "Code rain settings are available in Black mode.",
     "close": "Close",
-    "defaultMusicFormat": "Default music format"
+    "defaultMusicFormat": "Default music format",
+    "defaultBookFormat": "Default format (books)"
   },
   "tagFilters": {
     "apply": "Show items tagged {name}",
@@ -102,7 +104,23 @@
     "link": "Link to franchise",
     "linked": "{name} was linked to the franchise.",
     "linkError": "Could not link the title to the franchise. Please try again.",
-    "filter": "Movie series / franchise"
+    "filter": "Movie series / franchise",
+    "book": {
+      "label": "Book series",
+      "choose": "Search or add book series",
+      "create": "Create book series",
+      "add": "Add book series",
+      "loading": "Loading book series…",
+      "hint": "Select an existing book series or enter a new name. Your selections are saved when you save the book.",
+      "nameRequired": "Enter a book series name.",
+      "loadError": "Book series could not be loaded.",
+      "local": "Custom book series",
+      "linkTitle": "Link a book from your collection to this series",
+      "link": "Link to book series",
+      "linked": "{name} was linked to the book series.",
+      "linkError": "The book could not be linked to the series. Please try again.",
+      "filter": "Book series"
+    }
   },
   "tvFranchises": {
     "add": "Add franchise",
@@ -152,7 +170,9 @@
     "selectTitle": "Select a title in the series",
     "unsaved": "This title has unsaved changes. Discard them and switch titles?",
     "discard": "Discard changes and switch",
-    "keepEditing": "Keep editing"
+    "keepEditing": "Keep editing",
+    "bookTitle": "{name} — book series",
+    "bookDescription": "Select a book in your collection to view its details. Edit opens the book’s own editing dialog."
   },
   "snackbar": {
     "undo": "Undo",
@@ -180,7 +200,8 @@
       "tvSeries": "Show TV series",
       "videoGames": "Show video games",
       "boardGames": "Show board and card games",
-      "music": "Show music"
+      "music": "Show music",
+      "books": "Show books"
     },
     "editTitles": {
       "all": "Edit item",
@@ -188,7 +209,8 @@
       "tvSeries": "Edit TV series",
       "videoGames": "Edit video game",
       "boardGames": "Edit board or card game",
-      "music": "Edit music title"
+      "music": "Edit music title",
+      "books": "Edit book"
     },
     "formatOrPlatform": "Format / Platform",
     "allTitle": "Entire collection",
@@ -198,7 +220,8 @@
       "tvSeries": "Add a new TV series",
       "videoGames": "Add a new video game",
       "boardGames": "Add a new board or card game",
-      "music": "Add music"
+      "music": "Add music",
+      "books": "Add book"
     },
     "instructions": "{action} using the button below. Use the buttons in each table row to edit or delete items, and the search field to find items by name.",
     "searchLabel": "Search by name",
@@ -266,7 +289,8 @@
         "tvSeries": "TV series {name} was added to your collection.",
         "videoGames": "Video game {name} was added to your collection.",
         "boardGames": "Board or card game {name} was added to your collection.",
-        "music": "Music title “{name}” added."
+        "music": "Music title “{name}” added.",
+        "books": "Book {name} added to collection."
       },
       "updated": {
         "all": "Changes to {name} were saved.",
@@ -274,7 +298,8 @@
         "tvSeries": "Changes to TV series {name} were saved.",
         "videoGames": "Changes to video game {name} were saved.",
         "boardGames": "Changes to board or card game {name} were saved.",
-        "music": "Music title “{name}” updated."
+        "music": "Music title “{name}” updated.",
+        "books": "Book {name} updated."
       },
       "deleted": {
         "all": "{name} was deleted from your collection.",
@@ -282,7 +307,8 @@
         "tvSeries": "TV series {name} was deleted from your collection.",
         "videoGames": "Video game {name} was deleted from your collection.",
         "boardGames": "Board or card game {name} was deleted from your collection.",
-        "music": "Music title “{name}” deleted."
+        "music": "Music title “{name}” deleted.",
+        "books": "Book {name} removed from collection."
       }
     },
     "pagination": {
@@ -301,7 +327,8 @@
       "tvSeries": "Add TV series manually",
       "videoGames": "Add video game manually",
       "boardGames": "Add board or card game manually",
-      "music": "Add music manually"
+      "music": "Add music manually",
+      "books": "Add book manually"
     },
     "manualAddTooltip": "Enter the item's details manually",
     "addSectionTitle": "Add item - manually",
@@ -356,7 +383,8 @@
     "tvSeries": "TV series",
     "videoGames": "Video games",
     "boardGames": "Board and card games",
-    "music": "Music"
+    "music": "Music",
+    "books": "Books"
   },
   "topBar": {
     "login": "Login",
@@ -600,9 +628,18 @@
     "thirdPartyNotice": "The MIT License applies to the application source code. Third-party data, images and logos are subject to their own terms."
   },
   "wishlist": {
+    "openTooltip": "Open wishlist",
+    "multiple": "Multiple",
+    "selectVersion": "Select wished version: {version}",
+    "ownedVersion": "In collection: {version}",
+    "editOwnedVersion": "Edit owned version: {version}",
+    "ownedUnavailable": "Owned versions could not be checked. Reopen the wishlist to try again.",
+    "onWishlist": "On wishlist",
+    "inCollection": "In collection",
+    "presenceUnavailable": "Wishlist and collection status could not be checked. Try searching again.",
     "duplicate": "This item is already on your wishlist in the same format or on the same platform.",
     "alreadyOwned": "This item is already in your collection in the same format or on the same platform.",
-    "ownedOtherVersion": "{name} is already in your collection in another format or on another platform.",
+    "ownedOtherVersion": "{name} is already in your collection, as a separate item or inside a box set.",
     "title": "Wishlist",
     "description": "Add wishes manually or through online search. Use Add to collection to move a title into your collection.",
     "itemDescription": "Enter a name, desired format or platform, and optional additional information.",
@@ -675,5 +712,37 @@
     "noResults": "No releases found. Try another search or add the title manually.",
     "changeSelection": "Choose another release",
     "loadingDetails": "Loading release details…"
+  },
+  "books": {
+    "add": "Add book via Google Books",
+    "addTooltip": "Find the title, authors, description, cover, ISBN, publication details, categories and available user ratings via Google Books.",
+    "wishTitle": "Add book to wishlist",
+    "description": "Search by title, author or ISBN, select the correct book or edition and enter your copy details.",
+    "searchLabel": "Book title, author or ISBN",
+    "search": "Search Google Books",
+    "loading": "Loading book details…",
+    "noResults": "No books found.",
+    "change": "Change selected book",
+    "error": "Book search or saving failed. Check the backend Google Books API key and try again.",
+    "details": "Book details",
+    "subtitle": "Subtitle",
+    "authors": "Authors",
+    "publisher": "Publisher",
+    "publishedDate": "Publication date",
+    "overview": "Description",
+    "isbn": "ISBN identifiers",
+    "pageCount": "Page count",
+    "language": "Book language",
+    "genres": "Categories",
+    "fetchedAt": "Details fetched",
+    "noOverview": "No description available.",
+    "openSource": "Open in Google Books",
+    "attribution": "Book details and cover images: Google Books.",
+    "formats": {
+      "11": "Hardcover",
+      "12": "Paperback",
+      "13": "E-book",
+      "14": "Audiobook"
+    }
   }
 }

@@ -10,6 +10,7 @@ import {
   mediaCategories,
   mediaFormats,
   musicFormats,
+  bookFormats,
   gamePlatforms,
   gameStores,
   boardGameFormats,
@@ -46,6 +47,7 @@ function ratingLabel(rating: number) {
 const expanded = ref(false)
 const panelId = useId()
 function optionLabel(option: { value: number; label: string }) {
+  if (option.label.startsWith('books.')) return t(option.label)
   return musicFormats.some(
     (entry) =>
       entry.value === option.value && entry.label === option.label && entry.value !== otherOption,
@@ -194,14 +196,20 @@ function hidePanel(element: Element) {
                 </select>
               </SelectControl>
             </label>
-            <template v-if="mediaType === 1 || mediaType === 2 || mediaType === 5">
+            <template
+              v-if="mediaType === 1 || mediaType === 2 || mediaType === 5 || mediaType === 6"
+            >
               <label>
                 <span>{{ t('itemForm.mediaFormat') }}</span>
                 <SelectControl>
                   <select v-model="filters.format" name="FilterFormat">
                     <option value="">{{ t('collection.filters.all') }}</option>
                     <option
-                      v-for="entry in mediaType === 5 ? musicFormats : mediaFormats"
+                      v-for="entry in mediaType === 6
+                        ? bookFormats
+                        : mediaType === 5
+                          ? musicFormats
+                          : mediaFormats"
                       :key="entry.value"
                       :value="entry.value"
                     >

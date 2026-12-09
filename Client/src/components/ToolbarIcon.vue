@@ -12,6 +12,8 @@ defineProps<{
     | 'trash'
     | 'info'
     | 'plus'
+    | 'heart'
+    | 'book'
 }>()
 </script>
 
@@ -26,7 +28,15 @@ defineProps<{
     stroke-linecap="round"
     stroke-linejoin="round"
   >
-    <template v-if="name === 'settings'">
+    <path
+      v-if="name === 'book'"
+      d="M3 3h7a3 3 0 0 1 2 1 3 3 0 0 1 2-1h7v17h-7a3 3 0 0 0-2 1 3 3 0 0 0-2-1H3z M12 4v17"
+    />
+    <path
+      v-else-if="name === 'heart'"
+      d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z"
+    />
+    <template v-else-if="name === 'settings'">
       <path
         d="m9 3-.5 2a8 8 0 0 0-2 1.2l-2-.6-2 3.4L4 10.5a8 8 0 0 0 0 3l-1.5 1.5 2 3.4 2-.6a8 8 0 0 0 2 1.2l.5 2h6l.5-2a8 8 0 0 0 2-1.2l2 .6 2-3.4-1.5-1.5a8 8 0 0 0 0-3L21.5 9l-2-3.4-2 .6a8 8 0 0 0-2-1.2L15 3Z"
       />

@@ -1,3 +1,4 @@
+import { bookImage, bookUrl } from './books'
 import { musicImageUrl } from './music'
 import type { CollectionItem } from './collection'
 import { posterUrl } from './tmdb'
@@ -5,16 +6,21 @@ import { igdbCoverUrl } from './igdb'
 import { bggImageUrl } from './bgg'
 
 export function itemCoverUrl(item: CollectionItem): string | null {
-  return item.mediaType === 5
-    ? musicImageUrl(item.music?.imageUrl)
-    : item.mediaType === 4
-      ? bggImageUrl(item.bggImageUrl)
-      : item.mediaType === 3
-        ? igdbCoverUrl(item.coverImageId)
-        : posterUrl(item.posterPath)
+  return item.mediaType === 6
+    ? bookImage(item.book?.imageUrl)
+    : item.mediaType === 5
+      ? musicImageUrl(item.music?.imageUrl)
+      : item.mediaType === 4
+        ? bggImageUrl(item.bggImageUrl)
+        : item.mediaType === 3
+          ? igdbCoverUrl(item.coverImageId)
+          : posterUrl(item.posterPath)
 }
 
-export function itemSourceName(item: CollectionItem): 'TMDB' | 'IGDB' | 'BGG' | 'Discogs' {
+export function itemSourceName(
+  item: CollectionItem,
+): 'TMDB' | 'IGDB' | 'BGG' | 'Discogs' | 'Google Books' {
+  if (item.mediaType === 6) return 'Google Books'
   return item.mediaType === 5
     ? 'Discogs'
     : item.mediaType === 4
@@ -25,6 +31,7 @@ export function itemSourceName(item: CollectionItem): 'TMDB' | 'IGDB' | 'BGG' | 
 }
 
 export function itemSourceTooltip(item: CollectionItem): string {
+  if (item.mediaType === 6) return 'books.openSource'
   return item.mediaType === 5
     ? 'sourceMetadata.openDiscogs'
     : item.mediaType === 4
@@ -35,6 +42,7 @@ export function itemSourceTooltip(item: CollectionItem): string {
 }
 
 export function itemSourceUrl(item: CollectionItem): string | undefined {
+  if (item.mediaType === 6) return bookUrl(item.book)
   if (
     item.mediaType === 5 &&
     Number.isSafeInteger(item.music?.discogsId) &&

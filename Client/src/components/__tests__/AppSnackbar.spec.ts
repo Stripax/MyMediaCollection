@@ -9,9 +9,19 @@ import fi from '../../lang/fi.json'
 import { itemNoticeKey } from '../../models/itemNotices'
 import { undoDeleteAction } from '../../composables/useUndoDelete'
 import { useCollectionRefresh } from '../../composables/useCollectionRefresh'
+import { readFileSync } from 'node:fs'
 
 let wrapper: VueWrapper | undefined
 const snackbar = useSnackbar()
+
+it('renders an ownership warning with the warning style', async () => {
+  mountSnackbar()
+  snackbar.show('wishlist.ownedOtherVersion', 'warning', { name: 'Example movie' })
+  await nextTick()
+  expect(document.querySelector('.snackbar--warning')).not.toBeNull()
+  expect(document.querySelector('.snackbar--warning')?.textContent).toContain('Example movie')
+  expect(document.querySelector('.snackbar--error')).toBeNull()
+})
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -412,6 +422,65 @@ describe('App snackbar', () => {
       originalSlots.filter((entry) => entry !== slot),
     )
     expect(document.querySelectorAll('.snackbar')).toHaveLength(2)
+  })
+  it('moves upper notices down only after the bottom card has finished leaving', async () => {
+    vi.useRealTimers()
+    const stylesheet = document.createElement('style')
+    stylesheet.textContent = readFileSync('src/style/snackbar.css', 'utf8')
+    document.head.appendChild(stylesheet)
+    const computedStyle = window.getComputedStyle.bind(window)
+    // jsdom does not expand transition shorthands for Vue's move detection.
+    const styles = vi.spyOn(window, 'getComputedStyle').mockImplementation((element) => {
+      const style = computedStyle(element)
+      if (element.classList.contains('snackbar-stack-move')) {
+        style.transitionProperty = 'transform'
+        style.transitionDuration = '0.3s'
+        style.transitionDelay = '0s'
+      }
+      return style
+    })
+    const rect = HTMLElement.prototype.getBoundingClientRect
+    const layout = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        const slot = this.classList.contains('snackbar-slot')
+          ? this
+          : this.closest('.snackbar-slot')
+        if (!slot) return rect.call(this)
+        const flow = Array.from(document.querySelectorAll('.snackbar-slot')).filter(
+          (element) =>
+            computedStyle(element).position !== 'absolute' &&
+            computedStyle(element).display !== 'none',
+        )
+        return new DOMRect(900, 600 - (flow.length - flow.indexOf(slot)) * 92, 400, 80)
+      })
+    try {
+      mountSnackbar(true)
+      for (const name of ['A', 'B', 'C']) snackbar.show('itemForm.saved', 'success', { name })
+      await nextTick()
+      await vi.waitFor(() => expect(document.querySelector('.snackbar-enter-active')).toBeNull())
+      const slots = Array.from(document.querySelectorAll<HTMLElement>('.snackbar-slot'))
+      const upper = slots[0]!
+      const bottom = slots[2]!
+      const card = bottom.querySelector<HTMLElement>('.snackbar')!
+      card.style.transitionProperty = 'opacity'
+      card.style.transitionDuration = '0.5s'
+      card.style.transitionDelay = '0s'
+      card.querySelector<HTMLButtonElement>('.snackbar-close')!.click()
+      await nextTick()
+      await vi.waitFor(() => expect(card.classList.contains('snackbar-leave-to')).toBe(true))
+      expect(upper.classList.contains('snackbar-stack-move')).toBe(false)
+      expect(bottom.isConnected).toBe(true)
+      card.dispatchEvent(new Event('transitionend', { bubbles: true }))
+      await vi.waitFor(() => expect(upper.classList.contains('snackbar-stack-move')).toBe(true))
+      expect(bottom.classList.contains('snackbar-stack-leave-active') || !bottom.isConnected).toBe(
+        true,
+      )
+    } finally {
+      stylesheet.remove()
+      styles.mockRestore()
+      layout.mockRestore()
+    }
   })
   it.each(['saved', 'updated', 'deleted'] as const)(
     'localizes category-specific %s messages while preserving the name',

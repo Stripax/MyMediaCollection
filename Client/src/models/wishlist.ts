@@ -1,3 +1,4 @@
+import { bookImage, bookUrl, type BookMetadata } from './books'
 import { musicImageUrl, type MusicMetadata } from './music'
 import type { TmdbResult } from './tmdb'
 import { posterUrl } from './tmdb'
@@ -7,7 +8,7 @@ import type { BggResult } from './bgg'
 import { bggImageUrl } from './bgg'
 import type { CollectionCategory, CollectionItem } from './collection'
 import { itemSourceUrl } from './itemSources'
-export type WishlistMetadata = TmdbResult | IgdbResult | BggResult | MusicMetadata
+export type WishlistMetadata = TmdbResult | IgdbResult | BggResult | MusicMetadata | BookMetadata
 export async function wishlistErrorKey(response: Response): Promise<string> {
   if (response.status === 409) {
     const body = await response.json().catch(() => null)
@@ -23,31 +24,41 @@ export interface WishlistEntry {
   mediaFormat: number | null
   platform: number | null
   info: string | null
-  source: 'tmdb' | 'igdb' | 'bgg' | 'discogs' | null
+  source: 'tmdb' | 'igdb' | 'bgg' | 'discogs' | 'googlebooks' | null
   metadata: WishlistMetadata | null
 }
 export function wishCover(entry: Pick<WishlistEntry, 'metadata'>) {
   const result = entry.metadata
   return !result
     ? null
-    : 'discogsId' in result
-      ? musicImageUrl(result.imageUrl)
-      : 'tmdbId' in result
-        ? posterUrl(result.posterPath)
-        : 'igdbId' in result
-          ? igdbCoverUrl(result.coverImageId)
-          : bggImageUrl(result.imageUrl)
+    : 'googlebooksId' in result
+      ? bookImage(result.imageUrl)
+      : 'discogsId' in result
+        ? musicImageUrl(result.imageUrl)
+        : 'tmdbId' in result
+          ? posterUrl(result.posterPath)
+          : 'igdbId' in result
+            ? igdbCoverUrl(result.coverImageId)
+            : bggImageUrl(result.imageUrl)
 }
 export function wishCategory(entry: WishlistEntry): CollectionCategory {
   return (
-    ({ 1: 'movies', 2: 'tvSeries', 3: 'videoGames', 4: 'boardGames', 5: 'music' } as const)[
-      entry.mediaType as 1 | 2 | 3 | 4 | 5
-    ] ?? 'all'
+    (
+      {
+        1: 'movies',
+        2: 'tvSeries',
+        3: 'videoGames',
+        4: 'boardGames',
+        5: 'music',
+        6: 'books',
+      } as const
+    )[entry.mediaType as 1 | 2 | 3 | 4 | 5 | 6] ?? 'all'
   )
 }
 export function wishSourceUrl(entry: WishlistEntry): string | undefined {
   const metadata = entry.metadata
   if (!metadata) return undefined
+  if ('googlebooksId' in metadata) return bookUrl(metadata)
   if (
     'discogsId' in metadata &&
     Number.isSafeInteger(metadata.discogsId) &&

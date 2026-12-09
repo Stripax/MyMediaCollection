@@ -82,12 +82,39 @@ test('collection API stores and validates items in an isolated SQLite database',
     database.exec('DELETE FROM Wishlist')
   })
   const igdbRequests = []
+  database.exec(readFileSync(new URL('../MyMediaCollection.API/Data/Migrations/027-add-books.sql', import.meta.url), 'utf8'))
+  await t.test('book series migration preserves local series and memberships', () => {
+    const id=Number(database.prepare('INSERT INTO Collection (Name,MediaType,MediaFormat) VALUES (?,?,?)').run('Series migration fixture',1,2).lastInsertRowid)
+    const groupId=Number(database.prepare('INSERT INTO LocalCatalogGroups (MediaType,Name,NormalizedName) VALUES (?,?,?)').run(1,'Existing series','EXISTING SERIES').lastInsertRowid)
+    database.prepare('INSERT INTO CollectionManualCatalogGroups VALUES (?,?,?,?)').run(id,'LOCAL',groupId,'Existing series')
+    const groups=database.prepare('SELECT * FROM LocalCatalogGroups').all()
+    const links=database.prepare('SELECT * FROM CollectionManualCatalogGroups').all()
+    database.exec(readFileSync(new URL('../MyMediaCollection.API/Data/Migrations/028-add-book-series.sql', import.meta.url), 'utf8'))
+    assert.deepEqual(database.prepare('SELECT * FROM LocalCatalogGroups').all(),groups)
+    assert.deepEqual(database.prepare('SELECT * FROM CollectionManualCatalogGroups').all(),links)
+    assert.deepEqual(database.prepare('PRAGMA foreign_key_check').all(),[])
+    database.prepare('DELETE FROM Collection WHERE Id=?').run(id)
+    database.prepare('DELETE FROM LocalCatalogGroups WHERE Id=?').run(groupId)
+  })
   const tokenRequests = []
   let rejectNextToken = false
   const discogsRequests = []
   const tmdbRequests = []
+  const booksRequests = []
   const tmdbServer = createHttpServer((request, response) => {
     const address = new URL(request.url, 'http://localhost')
+    if(address.pathname.startsWith('/books/')) {
+      response.setHeader('Content-Type','application/json')
+      const q=address.searchParams.get('q')
+      booksRequests.push(q)
+      if(q==='9789510365694'){response.end(JSON.stringify({totalItems:0}));return}
+      if(q==='limited'){response.writeHead(429);response.end('{}');return}
+      if(q==='forbidden'){response.writeHead(403);response.end('{}');return}
+      if(q==='broken'){response.end('{');return}
+      const book={id:address.pathname.endsWith('book-B')?'book-B':'book-A',volumeInfo:{title:'Test book',subtitle:'Subtitle',authors:['Test Author'],publisher:'Publisher',publishedDate:'2024-01',description:'<b>Book summary</b> &amp; text',industryIdentifiers:[{type:'ISBN_13',identifier:'9781234567890'}],pageCount:320,language:'en',categories:['Fiction'],averageRating:4.25,ratingsCount:12,imageLinks:{thumbnail:'http://books.google.com/books/content?id=book-A'}}}
+      if(q==='isbn:9789510365694')Object.assign(book,{id:'ZKPElwEACAAJ',volumeInfo:{...book.volumeInfo,title:'Viimeinen toivomus',authors:['Andrzej Sapkowski'],industryIdentifiers:[{type:'ISBN_13',identifier:'9789510365694'},{type:'ISBN_10',identifier:'9510365696'}]}})
+      response.end(JSON.stringify(address.pathname.endsWith('/volumes')?{totalItems:21,items:[book]}:book));return
+    }
     if (address.pathname.startsWith('/discogs/')) {
       discogsRequests.push({path: address.pathname, query: Object.fromEntries(address.searchParams), authorization: request.headers.authorization, userAgent: request.headers['user-agent']})
       response.setHeader('Content-Type','application/json')
@@ -175,7 +202,7 @@ test('collection API stores and validates items in an isolated SQLite database',
     const data = { id: localized ? Number(address.pathname.split('/').at(-1)) : 603, title: 'The Matrix', original_title: 'The Matrix', name: 'TV example', original_name: 'Original TV example', overview: 'TMDB overview', release_date: '1999-03-30', first_air_date: '2001-04-05', poster_path: '/matrix.jpg' }
     if(/\/(9300|9301|9302)$/.test(address.pathname)){data.id=Number(address.pathname.split('/').at(-1));Object.assign(data,{vote_average:data.id===9302?'invalid':8.4,vote_count:data.id===9301?0:120});}
     if(address.pathname.endsWith('/9400')) Object.assign(data,{id:9400,genres:[{id:28,name:address.searchParams.get('language')==='fi-FI'?'Toiminta':'Action'},{id:878,name:address.searchParams.get('language')==='fi-FI'?'Tieteiselokuva':'Science Fiction'},{id:28,name:'Duplicate'},{id:0,name:'Invalid'},{id:99,name:' '}]});
-    if (/\/(701|702|703)$/.test(address.pathname)) { data.id=Number(address.pathname.split('/').at(-1)); data.title=`Movie ${data.id}`; data.name=`Series ${data.id}`; data.poster_path=`/cover-${data.id}.jpg`; data.overview=`Overview ${data.id} ${address.searchParams.get('language')}`; }
+    if (/\/(701|702|703|991731|991732)$/.test(address.pathname)) { data.id=Number(address.pathname.split('/').at(-1)); data.title=`Movie ${data.id}`; data.name=`Series ${data.id}`; data.poster_path=`/cover-${data.id}.jpg`; data.overview=`Overview ${data.id} ${address.searchParams.get('language')}`; }
     if (/\/(805|806)$/.test(address.pathname)) Object.assign(data,{id:Number(address.pathname.split('/').at(-1)),title:`Group movie ${address.pathname.split('/').at(-1)}`,belongs_to_collection:{id:99,name:address.searchParams.get('language')==='fi-FI'?'Aavikkosarja':'Desert Collection'}});
     if (tv) Object.assign(data, {number_of_seasons:3,number_of_episodes:24,seasons:[{season_number:0,name:'Specials',episode_count:2},{season_number:1,name:'Season 1',episode_count:8},{season_number:2,name:'Season 2',episode_count:8},{season_number:3,name:'Season 3',episode_count:8}]});
     if (localized) { data.title = address.searchParams.get('language') === 'fi-FI' ? 'Tappajahai' : 'Jaws'; data.original_title = 'Jaws'; data.name = address.searchParams.get('language') === 'fi-FI' ? 'Fi-sarja' : 'English series'; data.original_name = 'Original series'; data.overview = address.searchParams.get('language') === 'fi-FI' ? 'Suomenkielinen yhteenveto' : 'English overview'; }
@@ -202,6 +229,8 @@ test('collection API stores and validates items in an isolated SQLite database',
       Tmdb__BaseUrl: `http://127.0.0.1:${tmdbServer.address().port}/3/`,
       Tmdb__ReadAccessToken: 'integration-test-token',
       Tmdb__ApiKey: '',
+      GoogleBooks__ApiKey: 'books-test-key',
+      GoogleBooks__BaseUrl: `http://127.0.0.1:${tmdbServer.address().port}/books/`,
       Discogs__ConsumerKey: 'testkey',
       Discogs__ConsumerSecret: 'testsecret',
       Discogs__BaseUrl: `http://127.0.0.1:${tmdbServer.address().port}/discogs/`,
@@ -388,7 +417,7 @@ test('collection API stores and validates items in an isolated SQLite database',
     const row = database.prepare('SELECT * FROM Collection WHERE Id = ?').get(item.id)
     assert.ok(Number.isFinite(Date.parse(item.createdAt)))
     assert.equal(Date.parse(item.createdAt), Date.parse(row.CreatedAt))
-    assert.deepEqual({ ...row }, { Id: item.id, Name: item.name, MediaType: 2, MediaFormat: 3, Platform: null, Store: null, Info: 'Line 1\nLine 2', CreatedAt: row.CreatedAt, UpdatedAt: null, UserId: null, TmdbMetadataId: null, IgdbMetadataId: null, BggMetadataId: null, IsPhysical: null, IsNameCustom: 1, IsCompleteBox: 0, BoardGameKind: null, BaseGamesJson: null, IsCollection: 0, DeletedAt: null, UndoDeleteToken: null, TvFranchiseId: null, MusicJson: null })
+    assert.deepEqual({ ...row }, { Id: item.id, Name: item.name, MediaType: 2, MediaFormat: 3, Platform: null, Store: null, Info: 'Line 1\nLine 2', CreatedAt: row.CreatedAt, UpdatedAt: null, UserId: null, TmdbMetadataId: null, IgdbMetadataId: null, BggMetadataId: null, IsPhysical: null, IsNameCustom: 1, IsCompleteBox: 0, BoardGameKind: null, BaseGamesJson: null, IsCollection: 0, DeletedAt: null, UndoDeleteToken: null, TvFranchiseId: null, MusicJson: null, BookJson: null })
   })
   await t.test('supports every enum value and optional information', async () => {
     for (const mediaType of [1, 2]) {
@@ -625,7 +654,7 @@ test('collection API stores and validates items in an isolated SQLite database',
     assert.deepEqual({ ...database.prepare('SELECT * FROM Collection WHERE Id = ?').get(created.id) }, {
       Id: created.id, Name: "Muokattu O'Brien", MediaType: 2, MediaFormat: 3, Platform: null, Store: null, Info: 'Edited\nInfo',
       CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt, UserId: null,
-      TmdbMetadataId: null, IgdbMetadataId: null, BggMetadataId: null, IsPhysical: null, IsNameCustom: 1, IsCompleteBox: 0, BoardGameKind: null, BaseGamesJson: null, IsCollection: 0, DeletedAt: null, UndoDeleteToken: null, TvFranchiseId: null, MusicJson: null,
+      TmdbMetadataId: null, IgdbMetadataId: null, BggMetadataId: null, IsPhysical: null, IsNameCustom: 1, IsCompleteBox: 0, BoardGameKind: null, BaseGamesJson: null, IsCollection: 0, DeletedAt: null, UndoDeleteToken: null, TvFranchiseId: null, MusicJson: null, BookJson: null,
     })
     assert.deepEqual(database.prepare('SELECT * FROM Collection WHERE Id != ? ORDER BY Id').all(created.id), othersBefore)
   })
@@ -2243,6 +2272,38 @@ test('collection API stores and validates items in an isolated SQLite database',
       if (owned) await fetch(`${url}/${owned.id}`,{method:'DELETE'})
     }
   })
+  await t.test('reports ownership inside manual and TMDB movie boxes when saving wishes', async () => {
+    const endpoint = url.replace('/collection','/wishlist')
+    const ownedIds = [], wishIds = []
+    try {
+      const manual = await post({name:'Wishlist member ownership box',mediaType:1,mediaFormat:2,isCollection:true,collectionContents:[{name:'Boxed manual movie'}]})
+      assert.equal(manual.status,201); ownedIds.push((await manual.json()).id)
+      const imported = await fetch(url.replace('/collection','/tmdb/import'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tmdbId:991731,tmdbIds:[991731,991732],language:'fi-FI',item:{name:'Wishlist imported ownership box',mediaType:1,mediaFormat:2,isCollection:true}})})
+      assert.equal(imported.status,201);ownedIds.push((await imported.json()).id)
+      for (const draft of [
+        {name:'  BOXED MANUAL movie  ',mediaType:1,mediaFormat:2},
+        {name:'A custom movie name',mediaType:1,mediaFormat:3,source:'tmdb',metadata:{tmdbId:991731,title:'Another translated name'}},
+      ]) {
+        const response = await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(draft)})
+        assert.equal(response.status,201)
+        const wish = await response.json();wishIds.push(wish.id)
+        assert.equal(wish.alreadyInCollection,true)
+      }
+      const series = await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:'Wish TV transfer',mediaType:2,mediaFormat:6,source:'tmdb',metadata:{tmdbId:991731,title:'Cached TV series'}})})
+      assert.equal(series.status,201)
+      const tvWish = await series.json();wishIds.push(tvWish.id)
+      assert.equal(tvWish.alreadyInCollection,undefined)
+      const transfer = await fetch(url.replace('/collection','/tmdb/import'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tmdbId:991731,language:'fi-FI',item:{name:tvWish.name,mediaType:2,mediaFormat:6,wishlistId:tvWish.id}})})
+      assert.equal(transfer.status,201)
+      const saved = await transfer.json();ownedIds.push(saved.id)
+      assert.equal(saved.mediaType,2)
+      assert.equal(saved.sourceMetadata.numberOfSeasons,3)
+      assert.equal(database.prepare('SELECT Id FROM Wishlist WHERE Id=?').get(tvWish.id),undefined)
+    } finally {
+      for(const id of wishIds) await fetch(`${endpoint}/${id}`,{method:'DELETE'})
+      for(const id of ownedIds) await fetch(`${url}/${id}`,{method:'DELETE'})
+    }
+  })
   await t.test('moves wishlist items only after successful collection creation, atomically', async () => {
     const endpoint=url.replace('/collection','/wishlist')
     const wish=async body=>{const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});assert.equal(response.status,201);return response.json()}
@@ -2351,6 +2412,85 @@ test('collection API stores and validates items in an isolated SQLite database',
     assert.equal((await post({name:'Invalid music format',mediaType:5,mediaFormat:2})).status,400)
     assert.equal((await post({name:'Invalid movie format',mediaType:1,mediaFormat:7})).status,400)
     assert.equal((await post({name:'Invalid track',mediaType:5,mediaFormat:7,music:{tracklist:[{title:''}]}})).status,400)
+  })
+  await t.test('recognizes plain and formatted ISBN-13/ISBN-10 searches without changing title or advanced searches', async () => {
+    const endpoint=url.replace('/collection','/googlebooks')+'/search?query='
+    const before=booksRequests.length
+    for (const query of ['9789510365694','978-951-0-36569-4','978 951 0 36569 4','ISBN 9789510365694','ISBN-13: 978-951-0-36569-4','isbn:9789510365694','978–951–0–36569–4']) {
+      const response=await fetch(endpoint+encodeURIComponent(query))
+      assert.equal(response.status,200)
+      const data=await response.json()
+      assert.equal(data.results[0].title,'Viimeinen toivomus')
+      assert.deepEqual(data.results[0].isbn,['9789510365694','9510365696'])
+    }
+    assert.deepEqual(booksRequests.slice(before),['isbn:9789510365694'])
+    for(const [query,expected] of [['951-0-36569-6','isbn:9510365696'],['ISBN-10: 123456789x','isbn:123456789X'],['Viimeinen toivomus inauthor:Sapkowski','Viimeinen toivomus inauthor:Sapkowski'],['isbn:9789510365694 intitle:toivomus','isbn:9789510365694 intitle:toivomus'],['12345','12345']]) {
+      assert.equal((await fetch(endpoint+encodeURIComponent(query))).status,200)
+      assert.equal(booksRequests.at(-1),expected)
+    }
+  })
+  await t.test('book series support creation, reuse, linking, editing and category isolation', async () => {
+    const body={name:'Book series first volume',mediaType:6,mediaFormat:11,manualGroups:[{name:'  Book   saga  '}]}
+    const created=await post(body)
+    assert.equal(created.status,201)
+    const first=await created.json(), group=first.manualGroups[0]
+    assert.equal(group.name,'Book saga');assert.equal(group.source,'LOCAL')
+    const second=await(await post({...body,name:'Book series second volume',manualGroups:[{name:'book saga'}]})).json()
+    assert.deepEqual(second.manualGroups,[group])
+    const available=await fetch(url.replace('/collection','/catalog-groups?mediaType=6'))
+    assert.equal(available.status,200)
+    assert.deepEqual(await available.json(),[group])
+    const movie=await(await post({name:'Book isolation movie',mediaType:1,mediaFormat:2,manualGroups:[{name:'Book saga'}]})).json()
+    assert.notEqual(movie.manualGroups[0].id,group.id)
+    assert.equal((await post({...body,name:'Invalid book series link',manualGroups:movie.manualGroups})).status,400)
+    assert.equal((await post({name:'Invalid movie book link',mediaType:1,mediaFormat:2,manualGroups:[group]})).status,400)
+    const third=await(await post({...body,name:'Unlinked book',manualGroups:[]})).json()
+    const linked=await fetch(`${url}/${third.id}/catalog-groups`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(group)})
+    assert.equal(linked.status,200);assert.deepEqual((await linked.json()).manualGroups,[group])
+    const merged=await(await post({...body,mediaFormat:12,manualGroups:[{name:'Another book series'}]})).json()
+    assert.equal(merged.id,first.id);assert.equal(merged.manualGroups.length,2)
+    const edit=await fetch(`${url}/${second.id}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({...body,name:second.name,manualGroups:[]})})
+    assert.equal(edit.status,200);assert.equal((await edit.json()).manualGroups,undefined)
+    const removed=await(await fetch(`${url}/${first.id}?undo=true`,{method:'DELETE'})).json()
+    const restored=await fetch(`${url}/${first.id}/undo-delete`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:removed.undoToken})})
+    assert.equal(restored.status,200);assert.equal((await restored.json()).manualGroups.length,2)
+  })
+
+  await t.test('Google Books searches and imports canonical books, merges formats and transfers wishes atomically', async () => {
+    const endpoint=url.replace('/collection','/googlebooks')
+    const search=await fetch(endpoint+'/search?query='+encodeURIComponent('isbn:9781234567890'))
+    assert.equal(search.status,200)
+    const found=await search.json();assert.equal(found.results[0].googlebooksId,'book-A');assert.equal(found.hasNextPage,true)
+    assert.equal(JSON.stringify(found).includes('books-test-key'),false)
+    const details=await(await fetch(endpoint+'/details?id=book-A')).json()
+    assert.equal(details.overview,'Book summary & text');assert.equal(details.ratings.average,4.25)
+    assert.equal(details.imageUrl.startsWith('https://books.google.com/'),true)
+    assert.deepEqual(details.isbn,['9781234567890'])
+    for (const [q,status] of [['limited',429],['forbidden',503],['broken',502]]) assert.equal((await fetch(endpoint+'/search?query='+q)).status,status)
+    assert.equal((await fetch(endpoint+'/details?id=bad%2Fid')).status,400)
+    assert.equal((await post({name:'Wrong book format',mediaType:6,mediaFormat:1})).status,400)
+    const send=(googlebooksId,mediaFormat,wishlistId)=>fetch(endpoint+'/import',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({googlebooksId,item:{name:'My book',mediaType:6,mediaFormat,userRating:3.5,manualGroups:[{name:'Imported book series'}],...(wishlistId?{wishlistId}:{})}})})
+    const first=await send('book-A',11);assert.equal(first.status,201);const owned=await first.json()
+    assert.equal(owned.book.authors[0],'Test Author');assert.equal(owned.userRating,3.5)
+    assert.equal(owned.manualGroups[0].name,'Imported book series')
+    assert.equal((await send('book-A',11)).status,409)
+    assert.equal((await send('book-B',11)).status,409)
+    const merged=await send('book-A',12);assert.equal(merged.status,201);assert.equal((await merged.json()).id,owned.id)
+    const changed=await fetch(url+'/'+owned.id,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:'Renamed book',mediaType:6,mediaFormat:11,info:'Notes',book:{title:'Fake provider data',googlebooksId:'fake'}})})
+    assert.equal(changed.status,200);assert.equal((await changed.json()).book.googlebooksId,'book-A')
+    const wishlist=url.replace('/collection','/wishlist')
+    const wish=await fetch(wishlist,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:'Desired book',mediaType:6,mediaFormat:13,source:'googlebooks',metadata:{...details,googlebooksId:'book-B'}})})
+    assert.equal(wish.status,201);const wanted=await wish.json();assert.equal(wanted.alreadyInCollection,true)
+    const transferred=await send('book-B',13,wanted.id);assert.equal(transferred.status,201)
+    assert.equal((await transferred.json()).id,owned.id)
+    assert.equal(database.prepare('SELECT Id FROM Wishlist WHERE Id=?').get(wanted.id),undefined)
+    const removed=await fetch(url+'/'+owned.id+'?undo=true',{method:'DELETE'});const undo=await removed.json()
+    const restored=await fetch(url+'/'+owned.id+'/undo-delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:undo.undoToken})})
+    assert.equal(restored.status,200);assert.equal((await restored.json()).book.googlebooksId,'book-A')
+    await fetch(url+'/'+owned.id,{method:'DELETE'})
+    const manual=await post({name:'Manual book',mediaType:6,mediaFormat:14,book:{authors:['Author'],title:'Manual book',overview:'My description',pageCount:100}})
+    assert.equal(manual.status,201);const manualItem=await manual.json();assert.equal(manualItem.book.googlebooksId,null)
+    await fetch(url+'/'+manualItem.id,{method:'DELETE'})
   })
   await t.test('returns a controlled error if the manually managed table is missing', async () => {
     database.exec('ALTER TABLE Collection RENAME TO UnavailableCollection')

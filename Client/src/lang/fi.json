@@ -1,4 +1,5 @@
 {
+  "homeTooltip": "Takaisin etusivulle",
   "appSettings": {
     "title": "Asetukset",
     "savedAutomatically": "Asetukset tallennetaan automaattisesti tähän selaimeen.",
@@ -10,7 +11,8 @@
     "noDefault": "Ei oletusta",
     "rainHint": "Koodisateen asetukset ovat käytettävissä mustassa teemassa.",
     "close": "Sulje",
-    "defaultMusicFormat": "Musiikin oletusformaatti"
+    "defaultMusicFormat": "Musiikin oletusformaatti",
+    "defaultBookFormat": "Oletusformaatti (kirjat)"
   },
   "tagFilters": {
     "apply": "Näytä tunnisteen {name} nimikkeet",
@@ -102,7 +104,23 @@
     "link": "Liitä sarjakokonaisuuteen",
     "linked": "{name} liitettiin sarjakokonaisuuteen.",
     "linkError": "Nimikkeen liittäminen sarjakokonaisuuteen epäonnistui. Yritä uudelleen.",
-    "filter": "Sarja tai kokonaisuus"
+    "filter": "Sarja tai kokonaisuus",
+    "book": {
+      "label": "Kirjasarja",
+      "choose": "Hae tai lisää kirjasarja",
+      "create": "Lisää uusi kirjasarja",
+      "add": "Lisää kirjasarja",
+      "loading": "Haetaan kirjasarjoja…",
+      "hint": "Valitse olemassa oleva kirjasarja tai kirjoita uusi nimi. Valinnat tallentuvat kirjan tallennuksen yhteydessä.",
+      "nameRequired": "Anna kirjasarjalle nimi.",
+      "loadError": "Kirjasarjojen hakeminen epäonnistui.",
+      "local": "Oma kirjasarja",
+      "linkTitle": "Liitä kokoelmassa oleva kirja kirjasarjaan",
+      "link": "Liitä kirjasarjaan",
+      "linked": "{name} liitettiin kirjasarjaan.",
+      "linkError": "Kirjan liittäminen kirjasarjaan epäonnistui. Yritä uudelleen.",
+      "filter": "Kirjasarja"
+    }
   },
   "tvFranchises": {
     "add": "Lisää TV-sarjakokonaisuus",
@@ -152,7 +170,9 @@
     "selectTitle": "Valitse sarjan nimike",
     "unsaved": "Nykyisessä nimikkeessä on tallentamattomia muutoksia. Hylätäänkö ne ja vaihdetaanko nimikettä?",
     "discard": "Hylkää muutokset ja vaihda",
-    "keepEditing": "Jatka muokkausta"
+    "keepEditing": "Jatka muokkausta",
+    "bookTitle": "{name} — kirjasarja",
+    "bookDescription": "Valitse kokoelmassasi oleva kirja nähdäksesi sen tiedot. Muokkaus avaa kirjan oman muokkausikkunan."
   },
   "snackbar": {
     "undo": "Kumoa",
@@ -180,7 +200,8 @@
       "tvSeries": "Näytä TV-sarjat",
       "videoGames": "Näytä videopelit",
       "boardGames": "Näytä lauta- ja korttipelit",
-      "music": "Näytä musiikki"
+      "music": "Näytä musiikki",
+      "books": "Näytä kirjat"
     },
     "editTitles": {
       "all": "Muokkaa nimikettä",
@@ -188,7 +209,8 @@
       "tvSeries": "Muokkaa TV-sarjaa",
       "videoGames": "Muokkaa videopeliä",
       "boardGames": "Muokkaa lauta- tai korttipeliä",
-      "music": "Muokkaa musiikkinimikettä"
+      "music": "Muokkaa musiikkinimikettä",
+      "books": "Muokkaa kirjaa"
     },
     "formatOrPlatform": "Formaatti / Alusta",
     "allTitle": "Koko kokoelma",
@@ -198,7 +220,8 @@
       "tvSeries": "Lisää uusi TV-sarja",
       "videoGames": "Lisää uusi videopeli",
       "boardGames": "Lisää uusi lauta- tai korttipeli",
-      "music": "Lisää musiikkia"
+      "music": "Lisää musiikkia",
+      "books": "Lisää kirja"
     },
     "instructions": "{action} alla olevalla painikkeella. Taulukon nimikkeitä voi muokata ja poistaa rivien painikkeilla. Hakukentällä voit hakea nimikkeitä nimen perusteella.",
     "searchLabel": "Hae nimen perusteella",
@@ -266,7 +289,8 @@
         "tvSeries": "TV-sarja {name} lisättiin kokoelmaan.",
         "videoGames": "Videopeli {name} lisättiin kokoelmaan.",
         "boardGames": "Lauta- tai korttipeli {name} lisättiin kokoelmaan.",
-        "music": "Musiikkinimike ”{name}” lisätty."
+        "music": "Musiikkinimike ”{name}” lisätty.",
+        "books": "Kirja {name} lisättiin kokoelmaan."
       },
       "updated": {
         "all": "{name} muutokset tallennettiin.",
@@ -274,7 +298,8 @@
         "tvSeries": "TV-sarjan {name} muutokset tallennettiin.",
         "videoGames": "Videopelin {name} muutokset tallennettiin.",
         "boardGames": "Lauta- tai korttipelin {name} muutokset tallennettiin.",
-        "music": "Musiikkinimike ”{name}” päivitetty."
+        "music": "Musiikkinimike ”{name}” päivitetty.",
+        "books": "Kirjan {name} tiedot päivitettiin."
       },
       "deleted": {
         "all": "{name} poistettiin kokoelmasta.",
@@ -282,7 +307,8 @@
         "tvSeries": "TV-sarja {name} poistettiin kokoelmasta.",
         "videoGames": "Videopeli {name} poistettiin kokoelmasta.",
         "boardGames": "Lauta- tai korttipeli {name} poistettiin kokoelmasta.",
-        "music": "Musiikkinimike ”{name}” poistettu."
+        "music": "Musiikkinimike ”{name}” poistettu.",
+        "books": "Kirja {name} poistettiin kokoelmasta."
       }
     },
     "pagination": {
@@ -301,7 +327,8 @@
       "tvSeries": "Lisää uusi TV-sarja manuaalisesti",
       "videoGames": "Lisää uusi videopeli manuaalisesti",
       "boardGames": "Lisää uusi lauta- tai korttipeli manuaalisesti",
-      "music": "Lisää musiikkia käsin"
+      "music": "Lisää musiikkia käsin",
+      "books": "Lisää kirja käsin"
     },
     "manualAddTooltip": "Syötä nimikkeen tiedot manuaalisesti käsin",
     "addSectionTitle": "Nimikkeen lisäys - manuaalisesti",
@@ -356,7 +383,8 @@
     "tvSeries": "TV-sarjat",
     "videoGames": "Videopelit",
     "boardGames": "Lauta- ja korttipelit",
-    "music": "Musiikki"
+    "music": "Musiikki",
+    "books": "Kirjat"
   },
   "topBar": {
     "login": "Kirjautuminen",
@@ -600,9 +628,18 @@
     "thirdPartyNotice": "MIT-lisenssi koskee sovelluksen lähdekoodia. Ulkopuolisten palveluiden tietoihin, kuviin ja logoihin sovelletaan niiden omia käyttöehtoja."
   },
   "wishlist": {
+    "openTooltip": "Avaa toivelista",
+    "multiple": "Monta",
+    "selectVersion": "Valitse toivottu versio: {version}",
+    "ownedVersion": "Kokoelmassa: {version}",
+    "editOwnedVersion": "Muokkaa kokoelmassa olevaa versiota: {version}",
+    "ownedUnavailable": "Kokoelman versioita ei voitu tarkistaa. Avaa toivelista uudelleen yrittääksesi uudelleen.",
+    "onWishlist": "Toivelistalla",
+    "inCollection": "Kokoelmassa",
+    "presenceUnavailable": "Toivelistan ja kokoelman tilannetta ei voitu tarkistaa. Voit yrittää hakua uudelleen.",
     "duplicate": "Nimike löytyy jo toivelistalta samalla formaatilla tai alustalla.",
     "alreadyOwned": "Nimike löytyy jo kokoelmasta samalla formaatilla tai alustalla.",
-    "ownedOtherVersion": "{name} löytyy jo kokoelmasta toisessa formaatissa tai toisella alustalla.",
+    "ownedOtherVersion": "{name} löytyy jo kokoelmasta, erillisenä nimikkeenä tai kokoelman sisältä.",
     "title": "Toivelista",
     "description": "Lisää toiveita käsin tai verkkohauilla. Voit siirtää nimikkeen kokoelmaan Lisää kokoelmaan -painikkeella.",
     "itemDescription": "Syötä nimi, haluamasi formaatti tai alusta sekä mahdolliset lisätiedot.",
@@ -675,5 +712,37 @@
     "noResults": "Julkaisuja ei löytynyt. Kokeile toista hakua tai lisää nimike käsin.",
     "changeSelection": "Valitse toinen julkaisu",
     "loadingDetails": "Haetaan julkaisun tietoja…"
+  },
+  "books": {
+    "add": "Lisää kirja Google Books -haulla",
+    "addTooltip": "Hae kirjan nimi, tekijät, kuvaus, kansikuva, ISBN, julkaisutiedot, aihealueet ja mahdolliset käyttäjäarviot Google Booksista.",
+    "wishTitle": "Lisää kirja toivelistalle",
+    "description": "Hae nimellä, tekijällä tai ISBN-tunnisteella, valitse oikea kirja tai painos ja täydennä oman kappaleesi tiedot.",
+    "searchLabel": "Kirjan nimi, tekijä tai ISBN",
+    "search": "Hae Google Booksista",
+    "loading": "Haetaan kirjatietoja…",
+    "noResults": "Kirjoja ei löytynyt.",
+    "change": "Vaihda valittua kirjaa",
+    "error": "Kirjatietojen haku tai tallennus epäonnistui. Tarkista backendin Google Books API -avain ja yritä uudelleen.",
+    "details": "Kirjan tiedot",
+    "subtitle": "Alaotsikko",
+    "authors": "Tekijät",
+    "publisher": "Kustantaja",
+    "publishedDate": "Julkaisupäivä",
+    "overview": "Kuvaus",
+    "isbn": "ISBN-tunnisteet",
+    "pageCount": "Sivumäärä",
+    "language": "Kirjan kieli",
+    "genres": "Aihealueet",
+    "fetchedAt": "Tiedot haettu",
+    "noOverview": "Kuvausta ei ole saatavilla.",
+    "openSource": "Avaa Google Booksissa",
+    "attribution": "Kirjatiedot ja kansikuvat: Google Books.",
+    "formats": {
+      "11": "Kovakantinen",
+      "12": "Pehmeäkantinen",
+      "13": "E-kirja",
+      "14": "Äänikirja"
+    }
   }
 }

@@ -12,5 +12,9 @@ public enum MediaFormat
     Vinyl = 8,
     Cassette = 9,
     Digital = 10,
+    Hardcover = 11,
+    Paperback = 12,
+    Ebook = 13,
+    Audiobook = 14,
     Other = 99
 }

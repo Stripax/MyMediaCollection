@@ -25,8 +25,11 @@ describe('Application footer', () => {
           'https://www.igdb.com',
           'https://boardgamegeek.com',
           'https://www.discogs.com',
+          'https://books.google.com/',
         ])
-        expect(wrapper.findAll('.service-credit-logo')).toHaveLength(4)
+        expect(wrapper.findAll('.service-credit-logo')).toHaveLength(5)
+        expect(wrapper.findAll('.service-credit-logo')[4]!.attributes('src')).toBe('/google.svg')
+        expect(wrapper.text()).toContain(labels.books.attribution)
         for (const source of ['tmdb', 'igdb', 'bgg', 'discogs'] as const)
           expect(wrapper.text()).toContain(labels[source].attribution)
         for (const service of ['TMDB', 'IGDB', 'BGG', 'Discogs'])

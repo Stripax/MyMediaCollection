@@ -207,7 +207,7 @@ describe('Home and collection navigation', () => {
     expect(app.get('main').element.children).toHaveLength(2)
     expect(app.findAll('footer.app-footer')).toHaveLength(1)
     expect(app.get('footer.app-footer').text()).toContain('Juha Karjalainen')
-    expect(app.findAll('footer .service-attribution')).toHaveLength(3)
+    expect(app.findAll('footer .service-attribution')).toHaveLength(5)
     expect(app.find('.collection-add-button').exists()).toBe(false)
     expect(app.find('table').exists()).toBe(false)
     expect(app.find('.side-bar-category[aria-pressed="true"]').exists()).toBe(false)

@@ -34,6 +34,10 @@ builder.Services.AddControllers();
 builder.Services.AddScoped<CollectionRepository>();
 builder.Services.AddScoped<VersionHistoryRepository>();
 builder.Services.AddMemoryCache();
+builder.Services.AddHttpClient<GoogleBooksClient>(client => {
+    client.BaseAddress = new Uri(builder.Configuration["GoogleBooks:BaseUrl"] ?? "https://www.googleapis.com/books/v1/");
+    client.Timeout = TimeSpan.FromSeconds(15);
+}).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false }).RemoveAllLoggers();
 builder.Services.AddSingleton<DiscogsRequestGate>();
 builder.Services.AddHttpClient<DiscogsClient>(client =>
 {

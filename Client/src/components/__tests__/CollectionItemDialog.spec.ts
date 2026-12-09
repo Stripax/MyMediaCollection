@@ -1251,7 +1251,7 @@ describe('Collection item dialog', () => {
     ])
     expect(
       dialog.findAll('select[name="MediaType"] option').map((option) => option.attributes('value')),
-    ).toEqual(['1', '2', '3', '4', '5'])
+    ).toEqual(['1', '2', '3', '4', '5', '6'])
     expect(
       dialog
         .findAll('select[name="MediaFormat"] option')

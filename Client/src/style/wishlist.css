@@ -1,4 +1,7 @@
 .wishlist-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
   background: transparent;
   border: 0;
   color: var(--text);
@@ -7,6 +10,19 @@
   white-space: nowrap;
   cursor: pointer;
   padding: 0.5rem;
+  border-radius: 0.375rem;
+  transition:
+    color var(--interaction-color-duration, 200ms) ease,
+    background-color var(--interaction-color-duration, 200ms) ease;
+}
+.wishlist-link > .toolbar-icon {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+}
+.wishlist-link:hover {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
 .item-dialog.wishlist-dialog {
   max-width: 76rem;
@@ -73,10 +89,53 @@
   min-width: 0;
 }
 .wishlist-name-text {
+  display: block;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.wishlist-name-details {
+  min-width: 0;
+}
+.wishlist-owned-tags,
+.wishlist-desired-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin-top: 0.375rem;
+}
+.wishlist-owned-tags:empty {
+  display: none;
+}
+.wishlist-owned-tag,
+.wishlist-desired-tag {
+  display: inline-block;
+  max-width: 100%;
+  padding: 0.125rem 0.5rem;
+  min-height: 0;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  color: var(--theme-tag-green);
+  background: transparent;
+  font-size: 0.75rem;
+  line-height: 1.5;
+  text-align: left;
+  transition: background-color var(--interaction-color-duration, 200ms) ease;
+}
+.wishlist-owned-tag:hover {
+  background: color-mix(in srgb, var(--theme-tag-green) 15%, transparent);
+}
+.wishlist-desired-tag {
+  color: var(--theme-tag-blue);
+}
+.wishlist-desired-tag[aria-pressed='true'] {
+  background: var(--theme-tag-blue);
+  color: var(--surface);
+  border-color: var(--theme-tag-blue);
+}
+.wishlist-desired-tag:hover:not([aria-pressed='true']) {
+  background: color-mix(in srgb, var(--theme-tag-blue) 15%, transparent);
 }
 .wishlist-name img,
 .wishlist-cover-space {

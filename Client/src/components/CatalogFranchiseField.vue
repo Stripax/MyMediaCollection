@@ -4,6 +4,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   catalogGroupKey,
+  manualGroupTextKey,
   type CatalogGroup,
   type ManualGroupSelection,
 } from '../models/catalogGroups'
@@ -21,9 +22,10 @@ const props = withDefaults(
   { mediaType: 1 },
 )
 const { t, locale } = useI18n({ useScope: 'global' })
-const providerSource = computed(() => (props.mediaType === 3 ? 'IGDB' : 'TMDB'))
-const text = (key: string) =>
-  t(`manualFranchises.${props.mediaType === 3 ? 'game' : 'movie'}.${key}`)
+const providerSource = computed(() =>
+  props.mediaType === 6 ? 'LOCAL' : props.mediaType === 3 ? 'IGDB' : 'TMDB',
+)
+const text = (key: string) => t(manualGroupTextKey(props.mediaType, key))
 const entries = ref<CatalogGroup[]>([])
 const query = ref('')
 const open = ref(false)
@@ -174,7 +176,7 @@ onBeforeUnmount(() => request?.abort())
       >
       <Combobox.Control class="item-form-field movie-series-control">
         <Combobox.Input
-          :name="mediaType === 3 ? 'GameFranchise' : 'MovieSeries'"
+          :name="mediaType === 6 ? 'BookSeries' : mediaType === 3 ? 'GameFranchise' : 'MovieSeries'"
           maxlength="200"
           autocomplete="off"
           :placeholder="text('choose')"

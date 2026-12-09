@@ -6,6 +6,7 @@ import { snackbarElements } from '../composables/useSnackbar'
 import { readCollectionDefaults, saveCollectionDefaults } from '../models/collectionDefaults'
 import {
   musicFormats,
+  bookFormats,
   mediaFormats,
   gamePlatforms,
   boardGameFormats,
@@ -33,6 +34,7 @@ watch(open, (value) => {
 })
 watch(() => ({ ...defaults }), saveCollectionDefaults)
 function label(option: { value: number; label: string }) {
+  if (option.label.startsWith('books.')) return t(option.label)
   return [7, 8, 9, 10].includes(option.value) &&
     musicFormats.some((entry) => entry.label === option.label)
     ? t(`music.formats.${option.value}`)
@@ -62,6 +64,20 @@ function updateRain(field: 'speed' | 'brightness' | 'density', event: Event) {
               <section class="app-settings-section">
                 <h3>{{ t('appSettings.additionDefaults') }}</h3>
                 <div class="item-form-fields">
+                  <label class="item-form-field"
+                    ><span>{{ t('appSettings.defaultBookFormat') }}</span
+                    ><SelectControl
+                      ><select v-model="defaults.bookFormat" name="DefaultBookFormat">
+                        <option
+                          v-for="option in bookFormats"
+                          :key="option.value"
+                          :value="option.value"
+                        >
+                          {{ t(option.label) }}
+                        </option>
+                      </select></SelectControl
+                    ></label
+                  >
                   <label class="item-form-field"
                     ><span>{{ t('appSettings.defaultMusicFormat') }}</span
                     ><SelectControl

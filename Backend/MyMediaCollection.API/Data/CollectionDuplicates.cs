@@ -8,7 +8,7 @@ internal static class CollectionDuplicates
     internal static bool Matches(CollectionItem first, CollectionItem second)
     {
         if (!SameItem(first, second)) return false;
-        if (first.MediaType is MediaType.Movie or MediaType.TvSeries or MediaType.VideoGame)
+        if (first.MediaType is MediaType.Movie or MediaType.TvSeries or MediaType.VideoGame or MediaType.Book)
             return first.Versions.DefaultIfEmpty(CollectionVersion.Original(first)).Any(a =>
                 second.Versions.DefaultIfEmpty(CollectionVersion.Original(second)).Any(b => SameVersion(first.MediaType, a, b)));
         if (first.MediaType == MediaType.Music && first.Music?.DiscogsId is > 0 && second.Music?.DiscogsId is > 0) return true;
@@ -37,6 +37,13 @@ internal static class CollectionDuplicates
         if (first.TmdbId.HasValue && second.TmdbId.HasValue) return first.TmdbId == second.TmdbId;
         if (first.IgdbId.HasValue && second.IgdbId.HasValue) return first.IgdbId == second.IgdbId;
         if (first.BggId.HasValue && second.BggId.HasValue) return first.BggId == second.BggId;
+        if (first.MediaType == MediaType.Book)
+        {
+            if (first.Book?.GooglebooksId is string a && second.Book?.GooglebooksId is string b && a == b) return true;
+            if (first.Book?.Isbn.Intersect(second.Book?.Isbn ?? []).Any() == true) return true;
+            if (!Names(first).Intersect(Names(second), StringComparer.Ordinal).Any()) return false;
+            return (first.Book?.Authors.Length ?? 0) == 0 || (second.Book?.Authors.Length ?? 0) == 0 || first.Book!.Authors.Select(Normalize).Intersect(second.Book!.Authors.Select(Normalize)).Any();
+        }
         return Names(first).Intersect(Names(second), StringComparer.Ordinal).Any();
     }
 

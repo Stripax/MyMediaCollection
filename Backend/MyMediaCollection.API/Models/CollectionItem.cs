@@ -2,6 +2,9 @@ namespace MyMediaCollection.API.Models;
 
 public sealed record CollectionItem
 {
+    [System.Text.Json.Serialization.JsonIgnore] public string? BookJson { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public BookMetadata? Book => BookJson is null ? null : System.Text.Json.JsonSerializer.Deserialize<BookMetadata>(BookJson);
     [System.Text.Json.Serialization.JsonIgnore]
     public string? MusicJson { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]

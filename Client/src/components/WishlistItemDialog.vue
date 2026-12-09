@@ -7,6 +7,7 @@ import {
   mediaCategories,
   mediaFormats,
   musicFormats,
+  bookFormats,
   boardGameFormats,
   gamePlatforms,
   otherOption,
@@ -45,13 +46,26 @@ watch(
     const d = readCollectionDefaults()
     if (!formats.value.some((option) => option.value === form.mediaFormat))
       form.mediaFormat =
-        value === 5 ? (d.musicFormat ?? 7) : value === 4 ? d.boardGameFormat : d.mediaFormat
+        value === 6
+          ? (d.bookFormat ?? 11)
+          : value === 5
+            ? (d.musicFormat ?? 7)
+            : value === 4
+              ? d.boardGameFormat
+              : d.mediaFormat
   },
 )
 const formats = computed(() =>
-  form.mediaType === 5 ? musicFormats : form.mediaType === 4 ? boardGameFormats : mediaFormats,
+  form.mediaType === 6
+    ? bookFormats
+    : form.mediaType === 5
+      ? musicFormats
+      : form.mediaType === 4
+        ? boardGameFormats
+        : mediaFormats,
 )
 function label(option: { value: number; label: string }) {
+  if (form.mediaType === 6) return t(option.label)
   if (form.mediaType === 5 && option.value !== otherOption)
     return t(`music.formats.${option.value}`)
   return form.mediaType === 4
@@ -80,13 +94,13 @@ async function save() {
     })
     if (!response.ok) {
       error.value = await wishlistErrorKey(response)
-      show(error.value, 'error')
+      show(error.value, error.value === 'wishlist.alreadyOwned' ? 'warning' : 'error')
       return
     }
     const saved = await response.json()
     show(props.entry ? 'wishlist.updated' : 'wishlist.saved', 'success', { name: form.name.trim() })
     if (saved.alreadyInCollection)
-      show('wishlist.ownedOtherVersion', 'info', { name: form.name.trim() })
+      show('wishlist.ownedOtherVersion', 'warning', { name: form.name.trim() })
     open.value = false
     emit('saved')
   } catch {

@@ -4,6 +4,8 @@ import { musicImageUrl, type MusicMetadata } from '../models/music'
 import SelectControl from './SelectControl.vue'
 import type { WishlistEntry } from '../models/wishlist'
 import { wishlistErrorKey } from '../models/wishlist'
+import { catalogPresence } from '../models/catalogPresence'
+import type { CollectionItem } from '../models/collection'
 import { readCollectionDefaults } from '../models/collectionDefaults'
 import StarRating from './StarRating.vue'
 import SourceRatings from './SourceRatings.vue'
@@ -129,6 +131,18 @@ const mediaType = ref(1)
 const language = computed(() => (locale.value === 'fi' ? 'fi-FI' : 'en-US'))
 const query = ref('')
 const results = ref<CatalogResult[]>([])
+const presenceWishes = ref<WishlistEntry[]>([])
+const presenceItems = ref<CollectionItem[]>([])
+const presenceFailed = ref(false)
+const presence = computed(
+  () =>
+    new Map(
+      results.value.map((result) => [
+        resultId(result),
+        catalogPresence(result, mediaType.value, presenceWishes.value, presenceItems.value),
+      ]),
+    ),
+)
 const selected = ref<CatalogResult | null>(null)
 const isCollection = ref(false)
 const collectionSelections = ref<TmdbResult[]>([])
@@ -217,6 +231,7 @@ let request: AbortController | undefined
 let searchVersion = 0
 
 function clearSearch() {
+  presenceFailed.value = false
   loadingDetails.value = false
   pendingMemberId.value = null
   searchVersion++
@@ -345,6 +360,9 @@ async function search(targetPage = 1) {
   searched.value = false
   dismissMessage(error.value)
   error.value = ''
+  presenceWishes.value = []
+  presenceItems.value = []
+  presenceFailed.value = false
   try {
     const parameters = new URLSearchParams({
       query: query.value.trim(),
@@ -353,9 +371,20 @@ async function search(targetPage = 1) {
         : {}),
       page: String(targetPage),
     })
-    const response = await fetch(`/api/${props.source}/search?${parameters}`, {
-      signal: controller.signal,
-    })
+    const [response, availability] = await Promise.all([
+      fetch(`/api/${props.source}/search?${parameters}`, { signal: controller.signal }),
+      props.wishlist
+        ? Promise.all(
+            ['/api/wishlist', '/api/collection'].map(async (url) => {
+              const response = await fetch(url, { signal: controller.signal })
+              if (!response.ok) throw new Error('Presence unavailable')
+              const data = await response.json()
+              if (!Array.isArray(data)) throw new Error('Invalid presence response')
+              return data
+            }),
+          ).catch(() => null)
+        : Promise.resolve(null),
+    ])
     if (version !== searchVersion) return
     if (!response.ok) {
       await responseError(response)
@@ -364,6 +393,13 @@ async function search(targetPage = 1) {
     const data: CatalogSearchPage = await response.json()
     if (version !== searchVersion) return
     results.value = data.results
+    if (props.wishlist) {
+      presenceFailed.value = !availability
+      if (availability) {
+        presenceWishes.value = availability[0] as WishlistEntry[]
+        presenceItems.value = availability[1] as CollectionItem[]
+      }
+    }
     page.value = data.page
     totalPages.value = data.totalPages ?? 0
     hasNextPage.value = data.hasNextPage ?? false
@@ -664,7 +700,7 @@ function finishClose() {
     props.wishlist ? undefined : savedId,
   )
   if (props.wishlist && wishAlreadyOwned)
-    show('wishlist.ownedOtherVersion', 'info', { name: savedName })
+    show('wishlist.ownedOtherVersion', 'warning', { name: savedName })
   emit('saved')
 }
 const dialogContent = ref<{ $el: HTMLElement } | null>(null)
@@ -716,7 +752,11 @@ async function saveWish() {
       }),
     })
     if (!response.ok) {
-      reportError(await wishlistErrorKey(response))
+      const key = await wishlistErrorKey(response)
+      if (key === 'wishlist.alreadyOwned') {
+        error.value = key
+        show(key, 'warning')
+      } else reportError(key)
       return
     }
     wishAlreadyOwned = (await response.json()).alreadyInCollection === true
@@ -731,13 +771,13 @@ async function saveWish() {
   }
 }
 async function openWish(entry: WishlistEntry, target?: HTMLElement) {
-  if (!entry.metadata || saving.value || open.value) return
+  if (!entry.metadata || 'googlebooksId' in entry.metadata || saving.value || open.value) return
   prepare()
+  mediaType.value = entry.mediaType
   returnFocusTarget.value = target ?? null
   open.value = true
   await nextTick()
   selected.value = entry.metadata
-  mediaType.value = entry.mediaType
   name.value = entry.name
   suggestedName.value = entry.metadata.title
   info.value = entry.info ?? ''
@@ -880,6 +920,9 @@ defineExpose({ openMovie, openGame, openWish })
                   </fieldset>
                 </form>
                 <p v-if="searched && !results.length" role="status">{{ ct('noResults') }}</p>
+                <p v-if="wishlist && presenceFailed" role="status">
+                  {{ t('wishlist.presenceUnavailable') }}
+                </p>
                 <ul
                   v-if="results.length && (!selected || isCollection)"
                   ref="searchResults"
@@ -925,7 +968,19 @@ defineExpose({ openMovie, openGame, openWish })
                           v-if="'originalTitle' in result && result.originalTitle !== result.title"
                           class="tmdb-original-title"
                           >{{ result.originalTitle }}</span
-                        ></span
+                        >
+                        <span v-if="wishlist" class="catalog-presence-badges">
+                          <span
+                            v-if="presence.get(resultId(result))?.wished"
+                            class="catalog-presence-badge catalog-presence-wished"
+                            >{{ t('wishlist.onWishlist') }}</span
+                          >
+                          <span
+                            v-if="presence.get(resultId(result))?.owned"
+                            class="catalog-presence-badge catalog-presence-owned"
+                            >{{ t('wishlist.inCollection') }}</span
+                          >
+                        </span></span
                       >
                       <span class="tmdb-select-label">
                         <svg

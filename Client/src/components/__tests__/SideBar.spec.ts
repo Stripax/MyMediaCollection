@@ -50,7 +50,7 @@ describe('SideBar', () => {
     expect(sidebar.get('nav').isVisible()).toBe(false)
     expect(toggle.attributes('aria-expanded')).toBe('false')
     expect(sidebar.get('nav').attributes('inert')).toBeDefined()
-    expect(sidebar.findAll('.side-bar-category')).toHaveLength(6)
+    expect(sidebar.findAll('.side-bar-category')).toHaveLength(7)
 
     await toggle.trigger('click')
     expect(sidebar.get('nav').isVisible()).toBe(true)

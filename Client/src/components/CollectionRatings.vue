@@ -7,12 +7,20 @@ import ToolbarTooltip from './ToolbarTooltip.vue'
 const props = defineProps<{ item: CollectionItem }>()
 const { t, locale } = useI18n({ useScope: 'global' })
 const rating = computed(() =>
-  props.item.mediaType === 5 ? props.item.music?.ratings : props.item.sourceMetadata?.ratings,
+  props.item.mediaType === 6
+    ? props.item.book?.ratings
+    : props.item.mediaType === 5
+      ? props.item.music?.ratings
+      : props.item.sourceMetadata?.ratings,
 )
 const source = computed(
   () =>
     rating.value?.source ??
-    (props.item.mediaType === 5 ? 'Discogs' : props.item.sourceMetadata?.source),
+    (props.item.mediaType === 6
+      ? 'Google Books'
+      : props.item.mediaType === 5
+        ? 'Discogs'
+        : props.item.sourceMetadata?.source),
 )
 const ownTooltip = computed(() =>
   t('ratings.stars', {

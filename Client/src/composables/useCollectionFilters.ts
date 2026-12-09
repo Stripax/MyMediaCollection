@@ -116,7 +116,13 @@ export function useCollectionFilters(category: () => CollectionCategory) {
   function matchesVersion(item: CollectionItem) {
     if (mediaType.value !== '' && item.mediaType !== mediaType.value) return false
     if (filters.format !== '') {
-      if (item.mediaType !== 1 && item.mediaType !== 2 && item.mediaType !== 5) return false
+      if (
+        item.mediaType !== 1 &&
+        item.mediaType !== 2 &&
+        item.mediaType !== 5 &&
+        item.mediaType !== 6
+      )
+        return false
       const formats = versionFormats(item)
       if (!formats.some((format) => valueMatches(format, filters.format))) return false
     }
