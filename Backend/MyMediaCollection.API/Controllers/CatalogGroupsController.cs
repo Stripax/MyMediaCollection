@@ -12,7 +12,7 @@ public sealed class CatalogGroupsController(CollectionRepository repository, ILo
     [HttpGet("api/catalog-groups")]
     public async Task<ActionResult<IReadOnlyList<CatalogGroup>>> Get([FromQuery, Required] int mediaType, CancellationToken cancellationToken)
     {
-        if (mediaType is not (1 or 3)) return BadRequest();
+        if (mediaType is not (1 or 3 or 6)) return BadRequest();
         try { return Ok(await repository.GetAvailableGroupsAsync((MediaType)mediaType, cancellationToken)); }
         catch (SqliteException exception) { logger.LogError(exception, "Could not load franchises."); return Problem(statusCode: 503, title: "Franchises could not be loaded."); }
     }

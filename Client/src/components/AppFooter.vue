@@ -3,6 +3,8 @@ import { useI18n } from 'vue-i18n'
 import TmdbAttribution from './TmdbAttribution.vue'
 import IgdbAttribution from './IgdbAttribution.vue'
 import BggAttribution from './BggAttribution.vue'
+import DiscogsAttribution from './DiscogsAttribution.vue'
+import GoogleBooksAttribution from './GoogleBooksAttribution.vue'
 import '../style/app-footer.css'
 
 const { t } = useI18n({ useScope: 'global' })
@@ -22,6 +24,12 @@ const author = 'Juha Karjalainen'
           />
           <BggAttribution
             notice="This product uses the BGG API but is not endorsed or certified by BGG."
+          />
+          <DiscogsAttribution
+            notice="This product uses the Discogs API but is not endorsed or certified by Discogs."
+          />
+          <GoogleBooksAttribution
+            notice="This product uses the Google Books API but is not endorsed or certified by Google."
           />
         </div>
       </section>

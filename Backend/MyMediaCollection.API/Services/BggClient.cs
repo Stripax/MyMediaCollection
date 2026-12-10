@@ -1,4 +1,5 @@
 using System.Net;
+using System.Globalization;
 using System.Net.Http.Headers;
 using System.Text.RegularExpressions;
 using System.Xml;
@@ -27,10 +28,17 @@ public sealed class BggClient(HttpClient http, IConfiguration configuration, IMe
     {
         var key = $"bgg-details:{id}";
         if (cache.TryGetValue(key, out BggMetadata? cached) && cached is not null) return cached;
-        var document = await RequestAsync($"thing?id={id}", cancellationToken);
+        var document = await RequestAsync($"thing?id={id}&stats=1", cancellationToken);
         var element = document.Root!.Elements("item").FirstOrDefault(item => (string?)item.Attribute("id") == id.ToString() && IsBoardGame(item));
         if (element is null) throw new BggException("bgg_not_found", 404);
-        var metadata = Map(element);
+        var metadata = Map(element) with
+        {
+            Classifications = new CatalogClassifications
+            {
+                Topics = ReadTerms(element, "boardgamecategory"),
+                Mechanics = ReadTerms(element, "boardgamemechanic")
+            }
+        };
         if (string.IsNullOrWhiteSpace(metadata.Title)) throw new BggException("bgg_unavailable");
         cache.Set(key, metadata, TimeSpan.FromHours(24));
         return metadata;
@@ -69,6 +77,10 @@ public sealed class BggClient(HttpClient http, IConfiguration configuration, IMe
     }
 
     private static bool IsBoardGame(XElement element) => (string?)element.Attribute("type") is "boardgame" or "boardgameexpansion";
+    private static IReadOnlyList<CatalogTerm> ReadTerms(XElement element, string type) => element.Elements("link")
+        .Where(link => (string?)link.Attribute("type") == type)
+        .Select(link => new CatalogTerm(long.TryParse((string?)link.Attribute("id"), out var id) ? id : 0, ((string?)link.Attribute("value") ?? "").Trim()))
+        .Where(term => term.Id > 0 && term.Name.Length > 0).DistinctBy(term => term.Id).ToArray();
     private static int? Number(XElement element, string name) => int.TryParse((string?)element.Element(name)?.Attribute("value"), out var value) && value > 0 ? value : null;
     private static BggMetadata Map(XElement element)
     {
@@ -79,6 +91,9 @@ public sealed class BggClient(HttpClient http, IConfiguration configuration, IMe
         overview = Regex.Replace(overview, "<[^>]+>", "").Trim();
         return new()
         {
+            Ratings = SourceRating.Create("BGG",10,
+                double.TryParse((string?)element.Element("statistics")?.Element("ratings")?.Element("average")?.Attribute("value"),NumberStyles.Float,CultureInfo.InvariantCulture,out var average) ? average : null,
+                long.TryParse((string?)element.Element("statistics")?.Element("ratings")?.Element("usersrated")?.Attribute("value"),NumberStyles.Integer,CultureInfo.InvariantCulture,out var count) ? count : null),
             BggId = id, Title = (string?)title?.Attribute("value") ?? "", Overview = overview,
             YearPublished = Number(element, "yearpublished"), ImageUrl = ImageUrl(element.Element("image")?.Value ?? element.Element("thumbnail")?.Value),
             MinPlayers = Number(element, "minplayers"), MaxPlayers = Number(element, "maxplayers"),

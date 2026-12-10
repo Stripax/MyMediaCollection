@@ -212,14 +212,15 @@ describe('Vue table row transitions', () => {
     expect(table.findAll('tbody')).toHaveLength(1)
     expect(table.get('tbody .collection-name-button').text()).toBe('Peli')
     expect(table.get('tbody tr').classes()).toContain('collection-row-enter-active')
-    expect(table.find('th.collection-copy-type').exists()).toBe(true)
+    expect(table.find('th.collection-copy-type').exists()).toBe(false)
+    expect(table.find('.game-copy-type-badge').exists()).toBe(true)
     expect(previousRows.every((row) => !row.isConnected)).toBe(true)
     await table.setProps({ category: 'movies' })
     await waitForTransition(() =>
       expect(table.get('table').attributes('data-category')).toBe('movies'),
     )
     expect(table.get('tbody .collection-name-button').text()).toBe(original.name)
-    expect(table.findAll('thead th')).toHaveLength(2)
+    expect(table.findAll('thead th')).toHaveLength(3)
   })
 
   it('finishes a rapid category change with only the latest category rows and columns', async () => {
@@ -245,7 +246,7 @@ describe('Vue table row transitions', () => {
     )
     expect(table.findAll('tbody tr')).toHaveLength(1)
     expect(table.get('tbody .collection-name-button').text()).toBe('Sarja')
-    expect(table.findAll('thead th')).toHaveLength(2)
+    expect(table.findAll('thead th')).toHaveLength(3)
     expect(table.find('.collection-row-leave-active').exists()).toBe(false)
     await table.setProps({ category: 'boardGames' })
     await waitForTransition(() =>
@@ -285,7 +286,7 @@ describe('Vue table row transitions', () => {
     await waitForTransition(() => expect(lastRow.isConnected).toBe(false))
     expect(table.findAll('tbody')).toHaveLength(1)
     expect(table.findAll('tbody tr')).toHaveLength(1)
-    expect(table.get('.collection-empty').attributes('colspan')).toBe('3')
+    expect(table.get('.collection-empty').attributes('colspan')).toBe('4')
   })
 
   it('restores a usable row if a filter change brings it back before the exit finishes', async () => {
@@ -301,6 +302,6 @@ describe('Vue table row transitions', () => {
     expect(row.attributes('aria-hidden')).toBeUndefined()
     expect((row.element as HTMLTableRowElement).inert).not.toBe(true)
     expect((row.element as HTMLElement).style.position).toBe('')
-    expect(row.findAll('button')).toHaveLength(5)
+    expect(row.findAll('button')).toHaveLength(6)
   })
 })

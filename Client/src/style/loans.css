@@ -1,0 +1,116 @@
+.loans-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.5rem;
+  border: 0;
+  border-radius: 0.375rem;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color var(--interaction-color-duration, 200ms) ease,
+    background-color var(--interaction-color-duration, 200ms) ease;
+}
+.loans-link:hover {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+.loans-link .toolbar-icon {
+  width: 20px;
+  height: 20px;
+}
+.item-dialog.loans-dialog {
+  max-width: 76rem;
+}
+.loan-form {
+  margin-bottom: 1.5rem;
+}
+.loan-form .item-form-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  align-items: end;
+  gap: 1rem;
+}
+.loans-table-scroll {
+  overflow-x: auto;
+}
+.loan-item-control {
+  position: relative;
+}
+.loan-item-control input {
+  width: 100%;
+  padding-right: 3rem;
+}
+.loan-item-control .loan-item-trigger {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 3rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+}
+.loan-item-trigger[data-state='open'] .select-control-arrow {
+  transform: translateY(-50%) rotate(180deg);
+}
+.loan-item-empty {
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+}
+.loans-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.loans-table th,
+.loans-table td {
+  padding: 0.75rem;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.loans-table th:last-child,
+.loans-table td:last-child {
+  text-align: center;
+}
+.loans-table small {
+  display: block;
+  margin-top: 0.25rem;
+}
+.loan-highlight {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+.collection-loan-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  padding: 4px;
+  border: 0;
+  border-radius: 50%;
+  color: var(--accent);
+  background: transparent;
+  cursor: pointer;
+  transition:
+    background-color var(--interaction-color-duration, 200ms) ease,
+    transform 200ms ease;
+}
+.collection-loan-button:hover {
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+  transform: scale(1.1);
+}
+.collection-loan-button .toolbar-icon {
+  width: 24px;
+  height: 24px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .collection-loan-button {
+    transition: none;
+  }
+}

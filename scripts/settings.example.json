@@ -1,0 +1,7 @@
+{
+  "Tmdb": { "ApiKey": "", "ReadAccessToken": "" },
+  "Igdb": { "ClientId": "", "ClientSecret": "" },
+  "Discogs": { "ConsumerKey": "", "ConsumerSecret": "" },
+  "Bgg": { "ApiKey": "" },
+  "LocalApp": { "Port": 5158, "OpenBrowser": true }
+}

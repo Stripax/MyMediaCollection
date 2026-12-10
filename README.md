@@ -23,8 +23,9 @@ npm run build
 npm run preview
 ```
 
-The demo bundles a snapshot of 25 collection items and 6 version history entries.
-Collection notes, user identifiers and personal ownership timestamps are omitted
+The demo bundles a snapshot of 80 collection items and 22 version history entries
+from the development database (2026-12-10), covering all six media types.
+Collection notes, user identifiers, personal ratings, loan records and ownership timestamps are omitted
 from the exported sample. Source descriptions, translated titles, box contents,
 formats, platforms, covers and TV season information remain available. Cover
 images and service logos load from their external providers; the demo is not
@@ -32,7 +33,11 @@ fully offline. Online search/import buttons show a translated error snackbar.
 
 The demo also supports adding another owned format/platform from the editor,
 undoing item and version deletions, and creating/linking manual movie/game
-franchises and TV franchises. These operations use the same browser-only store.
+franchises, book series and TV franchises. Music and book editing, personal
+ratings, manual wishlist entries/transfers, loans/returns, version-history undo,
+filters, source scores/classifications, and display settings work locally.
+Wishlist and loans start empty; no personal entries are exported. These
+operations use the same browser-only store.
 Provider-wide movie/game franchise catalogs require online services and are
 replaced with the demo notice; the visitor can still browse and group owned
 titles. The original sample remains unchanged until an explicit export.
@@ -48,7 +53,8 @@ localStorage. They survive refreshes and later visits in the same browser profil
 and origin. They never update the bundled JSON, another visitor's browser or the
 local SQLite database. People sharing the same browser profile also share its
 demo changes. The home page's **Restore sample collection** action confirms the
-reset and restores both the sample and version history, preserving theme and
+reset and restores both the sample and version history, clears browser wishlist
+and loans, and preserves theme and
 language preferences. Clearing site data also resets the demo. Browser settings
 or storage quotas can prevent persistence; failed writes are reported as errors.
 
@@ -87,15 +93,21 @@ do not deploy. Keep `main` separate from these demo adaptations.
 
 ### Refresh the sample explicitly
 
-Start the local API against the intended database, then run in `Client`:
+With Node.js and the .NET SDK installed, run in `Client`:
 
 ```powershell
 npm run export:demo
 ```
 
-This performs only GET requests to the local API. It writes the sanitized sample
-to `src/demo/collection.json` and `src/demo/version-history.json`; it does not
-modify the database or export credentials. Review the titles, source metadata
+The default source is explicitly the **development database** at
+`Backend/MyMediaCollection.API/Data/MyMediaCollection.db`, not the Windows app's
+LocalAppData database. To choose another source explicitly, pass its absolute
+database path after `npm run export:demo --`. The exporter first creates an
+integrity-checked SQLite backup under ignored `artifacts/demo-export`, then reads
+the repository DTOs directly from that snapshot. It starts no HTTP server and
+performs no provider searches or enrichment. The source database is not changed.
+It writes the sanitized sample to `src/demo/collection.json` and
+`src/demo/version-history.json` and exports no credentials. Review titles, source metadata
 and version history descriptions before committing because these JSON files
 will be publicly downloadable. No export runs during build or deployment.
 Existing visitors keep their browser changes until they restore the sample or
@@ -103,6 +115,178 @@ clear site data. Bump `demoStorageKey` in `src/demo/api.ts` if a future incompat
 sample schema requires a fresh start for all visitors.
 
 ## Backend
+
+### Music / Musiikki
+
+Music supports CD, vinyl, cassette, digital and Other. Add releases manually or
+search Discogs by artist/title, select the exact pressing, and save it to the
+collection or wishlist. There is no barcode search. Artist, cover, original and
+pressing years, label, catalog number, country, genres/styles and the full
+tracklist (including headings and subtracks) are saved with the release. A missing
+master year stays unknown. Personal notes and ratings work as for other categories.
+Discogs community ratings (average out of 5 and vote count) are read from the
+selected release, displayed during import and saved with new imports. Missing,
+unrated or malformed ratings are shown as unavailable. Existing imports retain
+their saved metadata; this change requires no database migration.
+Music display names use `Artist - Album`. The album name remains separate in the
+edit form. Artist tags toggle an exact artist filter, also available in the filter
+panel, and combine with text, genre and format filters. Artist matching ignores
+letter case and extra whitespace. Existing music items use this display immediately
+without changing stored names or migrating the database.
+
+Different Discogs release IDs remain separate entries, even for the same album;
+adding the same release twice is rejected. Imported metadata is fetched by the
+backend and retained when personal details are edited. Manual music details and
+tracks can be edited. Search requests are cached and rate limited.
+
+Before starting the updated backend, apply migration 026 after migration 025.
+The explicit helper creates and verifies a SQLite backup first, then checks the
+updated database. It includes committed WAL data and skips an already migrated
+database. Run it against each database copy you actually use (development and
+the published Windows application have separate databases):
+
+```powershell
+node scripts/migrate-music.mjs "Backend/MyMediaCollection.API/Data/MyMediaCollection.db"
+# Published Windows database, if used:
+node scripts/migrate-music.mjs "$env:LOCALAPPDATA/MyMediaCollection/MyMediaCollection.db"
+```
+
+Restart the backend after updating. Startup never applies migrations automatically.
+Configure these values in .NET user-secrets, environment variables
+(`Discogs__ConsumerKey`, `Discogs__ConsumerSecret`) or the Windows app's private
+`%LOCALAPPDATA%/MyMediaCollection/settings.json`:
+
+```json
+"Discogs": { "ConsumerKey": "YOUR_KEY", "ConsumerSecret": "YOUR_SECRET" }
+```
+
+For user-secrets, run these with your actual values on your own computer:
+
+```powershell
+dotnet user-secrets set "Discogs:ConsumerKey" "YOUR_KEY" --project Backend/MyMediaCollection.API
+dotnet user-secrets set "Discogs:ConsumerSecret" "YOUR_SECRET" --project Backend/MyMediaCollection.API
+```
+
+Do not commit credentials. Consumer key/secret authentication reads public Discogs
+metadata; OAuth callbacks and access tokens are unnecessary for this feature.
+No Discogs account collection or wantlist is modified. API routes:
+`GET /api/discogs/search?query=artist+album&page=1`,
+`GET /api/discogs/details?discogsId=123`, `POST /api/discogs/import`.
+
+### Books and Google Books
+
+The **Books / Kirjat** category supports manual entry and Google Books searches by
+title, author or ISBN (for example `9789510365694`). Plain ISBN-10/ISBN-13 numbers,
+including separators or an ISBN label, are automatically sent using Google's
+`isbn:` search operator. Title/author and combined advanced queries remain unchanged.
+Select the correct edition
+and choose hardcover, paperback, e-book, audiobook or Other. The book format is a
+personal choice; Google Books does not reliably supply a physical binding type.
+Details may include authors, subtitle, description, cover, publisher, publication
+date, ISBNs, page count, language, categories and available user rating/count.
+Missing provider fields remain unknown. HTML descriptions are rendered as text.
+Cover links open Google Books in a new tab. Genre/category tags and filters,
+personal half-star ratings, multiple formats, editing, deletion/undo and wishlist
+transfers use the existing collection workflow. Default book format is set in Settings.
+
+The backend keeps the API key out of the browser and caches search/detail responses.
+Configure the key from the repository root, then restart the backend:
+
+```powershell
+dotnet user-secrets set "GoogleBooks:ApiKey" "YOUR_API_KEY" --project Backend/MyMediaCollection.API
+```
+
+The environment variable `GoogleBooks__ApiKey` is also supported. Enable the
+Google Books API for the key's Google Cloud project. Do not commit the key.
+API routes are `GET /api/googlebooks/search?query=...&page=1`,
+`GET /api/googlebooks/details?id=...` and `POST /api/googlebooks/import`.
+The import endpoint fetches authoritative metadata on the server.
+
+Migration **027** adds `BookJson` to Collection and extends Wishlist without
+changing existing category/format numbers. Apply it after migration 026 to each
+database copy you use (development and the published Windows app are separate):
+
+```powershell
+node scripts/migrate-books.mjs "Backend/MyMediaCollection.API/Data/MyMediaCollection.db"
+```
+
+The helper verifies a SQLite backup first, checks the migrated database and skips
+already migrated databases. There are no automatic startup migrations. Google
+Books data follows the provider's terms, separately from the source code license.
+Reference: [Google Books API](https://developers.google.com/books/docs/v1/using).
+
+### Loans / Lainalista
+
+The toolbar loan list records a borrower and a server-generated loan timestamp
+for a physical copy already in the collection. Select its format or platform if
+the title has several versions. Digital games, digital music, e-books and
+audiobooks are excluded; only hardcover and paperback book formats can be lent.
+Each copy has at most one active loan. Marking it returned clears its hand icon
+in the collection table. Returned records remain in the database with ReturnedAt;
+UserId is reserved for future accounts. Active loans prevent changing the lent
+copy's format/platform or removing that version. Deleting a title hides its loans;
+undoing that deletion restores them, and permanent deletion removes them.
+
+Apply migration **029** with a verified backup (the helper performs both steps):
+
+```powershell
+node scripts/migrate-loans.mjs "Backend/MyMediaCollection.API/Data/MyMediaCollection.db"
+```
+
+Books can be linked to a **Book series / Kirjasarja** during manual entry,
+Google Books import or editing. Search existing series or create a new one;
+series are stored locally, separately from movie and game franchises. The series
+volume number is optional and editable for both manual and imported books. The
+series dialog sorts numbered books numerically, with unnumbered books last. The
+tag filters the table, and the series information button opens the books in your
+collection. Migration **028** extends the existing local series table while
+preserving series IDs and memberships. Apply it after migration 027 (the helper
+creates and verifies a database backup first):
+
+```powershell
+node scripts/migrate-book-series.mjs "Backend/MyMediaCollection.API/Data/MyMediaCollection.db"
+```
+
+### Wishlist
+
+The toolbar's **Wishlist / Toivelista** link opens a persistent wishlist. Add
+individual movies, TV series, video games and board/card games manually or via
+the existing TMDB, IGDB and BGG searches. Wishlist forms show only the cover,
+name, desired format/platform and additional information. Provider metadata is
+kept in the background; movie boxes cannot be added to the wishlist.
+
+Wishlist saves and edits reject a title already wished for or owned in the same
+format/platform with HTTP 409 (`duplicate` or `alreadyOwned`). Provider IDs identify
+imported titles; manual titles use normalized names within their category.
+Another format/platform remains allowed and reports when the title is already
+owned in another version. Validation and saving share one SQLite transaction.
+
+Movies inside owned box sets also produce an ownership warning and owned-version
+tags, while allowing a wish for a separate copy. Owned tags open the actual item
+or box editor. Multiple wishes for the same title share one table row, with
+**Multiple / Monta** in the format/platform column. Select a wished-version tag
+before editing, transferring or deleting that particular wish; other wishes remain.
+
+Each row supports additional information, editing, adding to the collection
+and confirmed deletion. **Add to collection** opens the normal collection form
+above the wishlist with the saved name, source details, format/platform and
+notes prefilled. The wishlist remains open after saving or cancelling. Successful
+creation or format/platform merging removes the wish in the same SQLite
+transaction. Validation failures, duplicates or database failures leave it intact.
+
+Apply `Backend/MyMediaCollection.API/Data/Migrations/025-add-wishlist.sql` once
+after migration 024 and a database backup, then restart the backend. The migration
+has been applied to the workspace database after a verified SQLite backup.
+It adds a separate `Wishlist` table, including reserved `UserId`, timestamps and
+the provider result JSON. Existing collection rows are not changed. Other database
+copies, including published Windows installations, need the migration separately;
+startup does not apply schema changes automatically.
+
+`GET/POST /api/wishlist`, `PUT/DELETE /api/wishlist/{id}` manage wishes.
+Collection creation/import accepts an optional nested `wishlistId`. The backend
+verifies its category and provider ID before removing the wish atomically.
+Wishlist metadata is for prefilling; provider imports still fetch authoritative
+details through their normal server-side API clients.
 
 Run the API from the repository root:
 
@@ -131,7 +315,7 @@ list after a successful save.
 ```
 
 `MediaType`: Movie = 1, TvSeries = 2, VideoGame = 3, BoardGame = 4.
-`MediaFormat`: Dvd = 1, BluRay = 2, UltraHdBluRay = 3, BoardGame = 4,
+`MediaFormat`: Dvd = 1, BluRay = 2, UltraHdBluRay = 3, ThreeDBluRay = 6, BoardGame = 4,
 CardGame = 5, Other = 99. Values 4 and 5 are only valid in the board and card
 games category (`mediaType: 4`). Movies and TV series accept 1–3 or 99.
 
@@ -193,6 +377,15 @@ unchanged; its visible name is Lauta- ja korttipelit / Board and card games.
 The name is required (up to 300 characters); information is optional (up to
 10,000 characters). Success returns HTTP 201 and the saved item with its ID.
 Invalid input returns 400; a database error returns 503.
+
+Movie and TV disc formats include DVD (1), Blu-ray (2), 3D Blu-ray (6),
+4K UHD Blu-ray (3) and Other (99). The new value does not renumber existing
+formats. 3D Blu-ray uses the same blue tag as Blu-ray and is available in
+manual and online additions, editing, season ownership, filters and defaults.
+Apply `Backend/MyMediaCollection.API/Data/Migrations/024-add-3d-blu-ray.sql`
+after migration 023 and a database backup before using the updated backend.
+It preserves season ownership and extends the `CollectionSeasons` format
+constraint to accept 6. Startup does not apply migrations automatically.
 
 `PUT /api/collection/{id}` updates an existing item with the same JSON fields and
 validation as POST. It returns HTTP 200 with the updated item, or 404 if it no
@@ -369,6 +562,76 @@ after creating a backup.
 
 ## TMDB search and import
 
+### Provider and personal ratings
+
+Apply `Backend/MyMediaCollection.API/Data/Migrations/021-add-ratings.sql` after
+migration 020 before restarting the updated backend. It adds `CatalogRatings`
+and `CollectionUserRatings`. The migration has been applied to the workspace
+database after a SQLite backup. Startup does not apply schema migrations.
+
+TMDB imports read `vote_average`/`vote_count` on the original 10-point scale.
+IGDB reads `rating`/`rating_count` and
+`aggregated_rating`/`aggregated_rating_count` separately on its 100-point scale.
+BGG details use `stats=1` and read the user average and users-rated count on the
+10-point scale. Malformed, out-of-range and zero-vote scores display as
+unavailable. The details panels show source, average and vote count, with
+IGDB user and critic scores separated. The table's Ratings column follows Name
+and displays provider user scores above personal ratings; provider stars are
+converted to the five-star display. Hovering over the provider stars opens the
+animated tooltip with source, original numeric score/scale and vote count; this
+keeps table rows compact. The full numeric details remain in item details.
+Missing ratings are not displayed as zero stars.
+
+The Ratings header has separate globe (provider users) and person (personal)
+sorting buttons. Each cycles highest first, lowest first and default order.
+Provider scores are compared relative to their original scale, so 8.5/10 and
+85/100 are equivalent. Unrated titles stay last in both directions. Rating sort
+works with category/name filtering and sorts before pagination. Choosing name
+or category sorting replaces the rating sort, and vice versa.
+
+Personal ratings are optional, range from 1 to 5 in half-star increments and can
+be set during manual addition or provider import, changed or cleared in the
+ordinary item editor. Click half-star targets or use arrow/Home/End keys on the
+star control. Requests accept `userRating`; `clearUserRating: true` removes the
+personal rating. Omitting both preserves it. It belongs to the logical title,
+shared across owned formats/platforms; adding another version preserves an
+existing personal rating. Version consolidation and whole-item deletion undo
+also retain it. Permanent item deletion removes the personal rating.
+
+Provider scores are cached separately from personal ratings. Existing imported
+titles (including TMDB box contents) are filled during collection loading when
+credentials are configured, and the cache is refreshed after 24 hours. Successful
+unrated responses are cached too. Failed requests retain previous scores and
+use a two-minute retry delay. Source request gates still apply, so a first
+backfill of a large existing collection may take longer, particularly for BGG.
+
+### Genres, board game topics and mechanics
+
+Apply `Backend/MyMediaCollection.API/Data/Migrations/022-add-catalog-classifications.sql`
+after migration 021. Back up the database first. This migration adds a separate
+`CatalogClassifications` cache keyed by provider, external ID, media type and
+language. No collection ownership records are changed. Migrations do not run
+automatically on backend startup.
+
+TMDB movie and TV details supply genre IDs and localized names; Finnish and
+English names are saved independently. IGDB expands `genres.id` and `genres.name`.
+BGG reads `boardgamecategory` and `boardgamemechanic` links as topics and game
+mechanics. Provider IDs remain separate even when names or numeric IDs match.
+Provider-supplied IGDB/BGG names are shown without automatic translation.
+
+These fields appear in provider import previews and item details. Each movie,
+TV or video game genre has its own outlined tag in the scrollable table tag row.
+Box sets show the distinct genres of their contents. Filters offer the available
+genres/topics/mechanics for the current category, plus All and Unknown; they
+combine with search, existing filters, sorting and pagination. Changing the UI
+language updates TMDB names without changing the selected filter IDs.
+
+Import saves the data immediately. Existing imports and TMDB box contents are
+filled while loading the collection, using the existing rating refresh service
+and provider request limits. Empty results are cached, refresh runs after 24
+hours, and failures retain cached data with a two-minute retry delay. A first
+backfill may take longer, particularly for BGG. Restart the backend after updating.
+
 ### Movie series and game franchises
 
 Apply `Backend/MyMediaCollection.API/Data/Migrations/018-add-catalog-groups.sql`
@@ -386,7 +649,22 @@ changing custom names, ownership, descriptions or covers. Successful empty
 results are cached; unavailable services use a retry delay and do not block
 normal collection access with a provider error. Credentials remain on the server.
 
-Outlined tags below each item open a shared series/franchise browser. Owned
+Video game copy types appear as distinct Physical, Digital or Unknown tags next
+to platform tags, in both the games and all-items views. Mixed ownership shows
+each copy type once; the separate copy-type column is removed. Copy-type tags
+toggle the existing copy-type filter, matching platform/store criteria against
+the same owned version, and preserve search and other filters.
+
+All table tags toggle their corresponding filters: format, platform/store, copy type,
+collection type, genre, franchise, tabletop type/classification and related base
+game. Clicking a selected tag clears only its filter fields; other filters and
+name search remain unchanged. Selected tags use their solid theme color with
+contrasting text. Animated tooltips describe applying/removing the filter.
+Platform/store tags filter both values against the same owned version. Related
+base games also have a dropdown under Filters and are included in Clear filters.
+
+The info button after the item name opens its series/franchise browser. It has
+a 40 px click target and a 24 px icon. Owned
 items are included independently of the current search, filters or page. The
 right-hand list switches the selected title, cover and source details. The
 browser contains no editing fields or Save button. Edit opens the selected
@@ -433,7 +711,25 @@ form. Edit is available only for owned titles and opens a separate editing
 dialog. While previewing an unowned title, return to an owned title to access
 Edit. Successful import returns to the browser and refreshes the collection.
 
+### Franchise list order
+
+Franchise browsers support reordering both owned titles and the provider lists
+using the same drag handles and TransitionGroup movement as movie-box contents.
+Up/down arrow keys on a handle also move its title. The selected preview remains
+selected, and reordering does not change item data, cover choices or table order.
+Orders are remembered in browser localStorage separately by provider, franchise
+and list. IGDB ordering applies within the currently displayed page, with a
+separate order for each page. Unknown/new titles append after the saved order;
+missing titles are ignored. If storage is unavailable, dragging still works for
+the current window. No database migration or backend restart is needed.
+
 ### Manual movie/game franchise memberships
+
+Finnish UI terminology uses **Elokuvasarja** for movies,
+**TV-sarjakokonaisuus** for TV series and **Videopelisarja** for video games,
+including forms, filters and linking/error messages. The All view uses
+**Sarja tai kokonaisuus** for the shared filter. English wording is unchanged;
+provider-supplied group names and stored names are not renamed.
 
 Apply `Backend/MyMediaCollection.API/Data/Migrations/020-add-manual-catalog-groups.sql`
 after migration 019 before starting the updated backend. It adds
@@ -448,6 +744,18 @@ provider group name is reused when available. Up to 20 manual memberships can be
 stored per title. These links supplement provider metadata and survive source
 refresh, format/platform merging, version changes and whole-item deletion undo.
 Removing a manual membership in the editor does not remove provider memberships.
+For movies, the **Movie series** field prefills TMDB's series name when no manual
+selection has been added. The text remains editable and filters existing series
+as you type. If the name has no exact match, **Add new movie series** is offered.
+The **Add movie series** button appears only for nonblank input that differs
+from the series name supplied by TMDB. Restoring that name hides it again. Pending input
+is also committed when the title is saved; cancelling does not create a series.
+Late source details do not overwrite text the user has already entered.
+Video games use the same searchable field with IGDB franchise names prefilled.
+**Add franchise** appears only after entering a different, nonblank name; restoring
+the supplied name hides it again. Existing franchises can be selected by typing,
+and unknown names offer **Add new franchise**. The behavior applies to manual
+addition, IGDB import and editing, with movie and game choices kept separate.
 Custom groups use source `LOCAL`; their IDs are separate from TMDB/IGDB group IDs.
 Custom group windows list owned titles, as no external provider ID is available.
 
@@ -482,6 +790,16 @@ by all owned formats of a TV series. Adding another format preserves its existin
 franchise. Tags, filtering and the shared franchise browser work as for movie
 series, and the browser includes only titles in your own collection. Local TV
 franchises use source `TV`, separate from TMDB and IGDB group identifiers.
+
+TV franchise selection is a searchable field in manual addition, TMDB import
+and editing. Typing filters existing names; unknown names offer **Add new
+franchise**. Exact normalized matches reuse the existing franchise. The current
+selection is prefilled when editing, and clearing the field removes membership.
+New franchises are saved together with the title, so cancelling creates nothing.
+The **Add franchise** button appears only for a nonblank name that differs from
+the current/confirmed franchise name. Restoring that name or clearing the field
+hides the button. Clicking it confirms the selection and closes the suggestion
+list; it does not save a new franchise separately from the title.
 
 `GET /api/tv-franchises` lists existing franchises as `source`, `id` and `name`.
 Collection create/update requests and TMDB import's nested `item` accept an
@@ -743,7 +1061,7 @@ Manual addition, TMDB import and editing can set TV-only fields:
 ```
 
 The default format is retained on the collection item; each owned season has its
-own DVD/Blu-ray/4K UHD Blu-ray/Other format. The table displays distinct owned
+own DVD/Blu-ray/3D Blu-ray/4K UHD Blu-ray/Other format. The table displays distinct owned
 formats and a Complete box marker where selected. With a complete box, all known
 regular seasons are included on save, preserving explicit per-season formats and
 using the default for missing ones. Manual series can enter a season count to
@@ -849,12 +1167,13 @@ The editor uses the source values as defaults for the editable collection
 classification and base games described below. BGG source metadata itself is
 preserved. The classification is separate from board/card/other format.
 
-Table required-game badges have no underline. A BGG ID match anywhere in the
+Table required-game badges have no underline and toggle the related-base-game
+filter. Their adjacent info buttons preserve the detail/link actions: a BGG ID match anywhere in the
 loaded collection opens that copy's editor, including when its row is hidden by
 search. Renamed copies are matched by BGG ID rather than title. If several
 copies share an ID, the first in collection order is selected. When no copy
-exists, the badge opens the BGG page in a new tab. Saving through this editor
-refreshes the collection and focus returns to the badge after closing.
+exists, the info link opens the BGG page in a new tab. Saving through this editor
+refreshes the collection and focus returns to the info button after closing.
 
 ### Editable tabletop classification and base games
 
@@ -890,8 +1209,8 @@ come from the stored item. Self-reference, missing items and non-tabletop
 references are rejected atomically. Parent renames are reflected on reads;
 deleting a parent leaves its saved name and BGG reference available. Parent
 deletion never deletes an expansion. Typed names without a BGG ID are plain
-tags; collection references open the item editor, and BGG references open the
-source page when no owned copy exists.
+filter tags; adjacent info buttons open collection references in the item editor
+and BGG references on the source page when no owned copy exists.
 
 Omitting the new fields preserves existing choices for older clients. An empty
 `baseGames` array clears relationships. Switching to Base game clears
@@ -963,13 +1282,42 @@ most recently saved version number. Until the first entry is added, it reads
 area, and existing history below the fields. Entries are listed newest first
 with horizontal separators. Descriptions are rendered as plain text with line
 breaks preserved. Save is enabled only when both fields have non-whitespace
-content; Cancel does not write anything. Each entry has an edit button that
+content and the new version is valid and newer; Cancel does not write anything.
+New version numbers contain dot-separated nonnegative integers. Parts are compared
+numerically without integer precision limits, so 0.6.11 is newer than 0.6.2 and
+0.6.2.1 is an allowed revision. Missing parts count as zero: 0.6.2, 0.6.2.0 and
+0.06.02 represent the same version and cannot be added twice. The new number
+must exceed every existing numeric version. Older nonnumeric legacy labels are
+preserved but excluded from this comparison. Inline errors are localized.
+
+In new-entry mode the version field suggests the highest numeric version with
+its last component incremented (0.6.2 → 0.6.3, 0.6.9 → 0.6.10,
+0.6.2.1 → 0.6.2.2). The field remains editable; a history refresh never replaces
+the user's input, including a deliberately cleared field. Cancelling an edit
+returns to a fresh suggestion. With no numeric history, the field stays empty.
+
+Each entry has an edit button that
 prefills these fields, plus a separate delete button with confirmation. Cancel
 editing returns the form to new-entry mode. Successful edits update the header
 when the newest entry is corrected; editing an older entry retains its original
 place. Deleting the newest entry reveals the previous version, and deleting all
 entries restores the Version history link. Successful saves update the top-bar
 number immediately, and history is loaded again on the next visit.
+
+Version deletion notifications are red and offer **Undo**. A successful undo
+shows a green notification, reloads the history and updates the top-bar version
+even when the dialog is closed. Existing editor drafts are preserved. Restoration
+retains the original ID, version number, description, timestamp, user ID and
+insertion order. Later additions are preserved and reserve IDs belonging to
+pending deletions. Equivalent version numbers or occupied IDs produce a conflict
+instead of overwriting history. Dismissing/expiring the notification finalizes
+the deletion; abandoned undo records expire after one day and are cleaned on
+the next undo-enabled deletion.
+
+Apply `Backend/MyMediaCollection.API/Data/Migrations/023-add-version-history-undo.sql`
+after migration 022 and restart the backend. `VersionHistoryUndo` stores temporary
+server-side deletion snapshots keyed by a random, single-use token. Existing
+history records are not modified by the migration. Back up the database first.
 
 Apply `Backend/MyMediaCollection.API/Data/Migrations/015-add-version-history.sql`
 once after migration 014 before running the updated backend. The local database
@@ -984,13 +1332,21 @@ or timestamps are ignored. Existing collection data is not changed.
 - `POST /api/version-history`: `{ "versionNumber": "1.0.0", "description": "Changes" }`.
   Returns the saved entry with HTTP 201. Both fields are trimmed and required,
   with limits of 64 and 20,000 characters. Reusing a version number returns HTTP
-  409 with `code: "version_exists"`. Validation failures return 400 and database
-  failures return a generic 503. Version text is not forced into a particular
-  semantic-version format.
+  409 with `code: "version_exists"` (also for equivalent numeric versions).
+  A lower number returns 409 with `code: "version_not_newer"` and `currentVersion`;
+  a nonnumeric format returns 400 with `code: "version_invalid"`. The check and
+  insert share an immediate SQLite transaction to protect concurrent saves.
+  Other validation failures return 400 and database failures return a generic 503.
 - `PUT /api/version-history/{id}`: corrects the version number and description
-  with the same validation and duplicate-number checks. The entry ID, creation
+  with required-field, length and duplicate-text checks. The newer-version rule
+  applies only to new entries, so historical corrections remain possible. The entry ID, creation
   date and author remain unchanged, and the original insertion order is retained.
 - `DELETE /api/version-history/{id}`: removes that entry and returns HTTP 204.
+  The application uses `?undo=true`, returning HTTP 200 with an `undoToken`.
+  `POST /api/version-history/{id}/undo-delete` accepts `{ "token": "..." }` and
+  returns the restored entry (200), missing/expired token (404), or conflicting
+  version/ID (409). `POST /api/version-history/{id}/finalize-delete` accepts the
+  same token and discards only its pending snapshot (204).
   Missing entries return 404 for both update and delete. The client asks for
   confirmation before sending a delete request. Failed edits or deletes leave
   the form or confirmation open with a translated error.
@@ -1000,11 +1356,12 @@ schema migration is required.
 
 ## Collection table pagination
 
-The table displays 10 items per page by default. The collapsed Filters section
-includes an **Items per page** selector with 10, 20, 30 and All. Pagination below
+The table displays 10 items per page by default. An **Items per page** selector
+with 10, 20, 30, 50 and All sits beside the page controls below the table. Pagination
 the table shows the visible range, total matching count, page numbers, and
-Previous/Next buttons. Large page counts use ellipses while keeping the first,
-last and nearby pages accessible. All hides the page buttons and shows every
+Previous/Next buttons. Up to three pages are shown in full. With more pages,
+only the current, next and last page numbers are shown; hidden ranges use
+three dots. Previous/Next still allow moving through every page. All hides the page buttons and shows every
 matching item. Page size is a presentation setting; clearing filters or changing
 category retains it. The selected size is saved in browser localStorage as
 `mmc-page-size` and restored on the next visit. Missing, invalid or unavailable

@@ -5,6 +5,8 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UserSecretsId>MyMediaCollection-Tmdb-Development</UserSecretsId>
+    <AssemblyName Condition="'$(LocalWindows)' == 'true'">MyMediaCollection</AssemblyName>
+    <ApplicationIcon Condition="'$(LocalWindows)' == 'true'">LocalWindows\MyMediaCollection.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>
@@ -16,6 +18,8 @@
 
   <ItemGroup>
     <Folder Include="Controllers\" />
+    <Content Update="Data\**\*" CopyToPublishDirectory="Never" />
+    <Content Update="appsettings.Development.json" CopyToPublishDirectory="Never" />
   </ItemGroup>
 
 </Project>

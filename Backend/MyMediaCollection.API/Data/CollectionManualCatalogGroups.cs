@@ -20,7 +20,7 @@ public sealed partial class CollectionRepository
 
     private static async Task<IReadOnlyList<CatalogGroup>> AvailableGroupsAsync(SqliteConnection connection, MediaType type, CancellationToken cancellationToken, SqliteTransaction? transaction = null)
     {
-        var source = type == MediaType.Movie ? "TMDB" : "IGDB";
+        var source = type == MediaType.Book ? "LOCAL" : type == MediaType.Movie ? "TMDB" : "IGDB";
         var json = await connection.QueryAsync<string>(new CommandDefinition("SELECT GroupsJson FROM CatalogGroups WHERE Source=@Source;", new { Source = source }, transaction, cancellationToken: cancellationToken));
         var local = await connection.QueryAsync<LocalGroupRow>(new CommandDefinition("SELECT Id, Name FROM LocalCatalogGroups WHERE MediaType=@Type;", new { Type = (int)type }, transaction, cancellationToken: cancellationToken));
         var manual = await connection.QueryAsync<CatalogGroup>(new CommandDefinition("SELECT m.Source, m.GroupId AS Id, m.Name FROM CollectionManualCatalogGroups m JOIN Collection c ON c.Id=m.CollectionId WHERE c.MediaType=@Type;", new { Type = (int)type }, transaction, cancellationToken: cancellationToken));
@@ -33,8 +33,8 @@ public sealed partial class CollectionRepository
         IReadOnlyList<ManualCatalogGroupSelection>? selections, CancellationToken cancellationToken, bool merge = false)
     {
         if (selections is null) return;
-        if (item.MediaType is not (MediaType.Movie or MediaType.VideoGame) && selections.Count > 0)
-            throw new CollectionValidationException("Manual franchises are available for movies and video games.");
+        if (item.MediaType is not (MediaType.Movie or MediaType.VideoGame or MediaType.Book) && selections.Count > 0)
+            throw new CollectionValidationException("Manual series are available for movies, video games and books.");
         var available = selections.Count > 0 ? await AvailableGroupsAsync(connection, item.MediaType, cancellationToken, transaction) : [];
         if (!merge) await connection.ExecuteAsync(new CommandDefinition("DELETE FROM CollectionManualCatalogGroups WHERE CollectionId=@Id;", new { item.Id }, transaction, cancellationToken: cancellationToken));
         foreach (var selection in selections)

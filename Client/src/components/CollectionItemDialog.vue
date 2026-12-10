@@ -1,9 +1,23 @@
 <script setup lang="ts">
 import { apiRequest, demoEnabled } from '../demo/transport'
+import BookFields from './BookFields.vue'
+import BookDetails from './BookDetails.vue'
+import { emptyBook } from '../models/books'
+
+import MusicFields from './MusicFields.vue'
+import MusicDetails from './MusicDetails.vue'
+import { emptyMusic } from '../models/music'
 import SelectControl from './SelectControl.vue'
+import type { WishlistEntry } from '../models/wishlist'
+import { readCollectionDefaults } from '../models/collectionDefaults'
+import StarRating from './StarRating.vue'
 import TvFranchiseField from './TvFranchiseField.vue'
 import ManualFranchiseField from './ManualFranchiseField.vue'
+import BookSeriesNumberField from './BookSeriesNumberField.vue'
 import LinkFranchiseItem from './LinkFranchiseItem.vue'
+import CollectionDragHandle from './CollectionDragHandle.vue'
+import { useCatalogGroupReorder } from '../composables/useCatalogGroupReorder'
+import { catalogGroupKey, manualGroupTextKey } from '../models/catalogGroups'
 import { useAnimatedHeight } from '../composables/useAnimatedHeight'
 import DeleteCollectionVersionDialog from './DeleteCollectionVersionDialog.vue'
 import { Dialog } from '@ark-ui/vue/dialog'
@@ -18,6 +32,7 @@ import TvSeasonOwnership from './TvSeasonOwnership.vue'
 import BoardGameFields from './BoardGameFields.vue'
 import MediaCollectionContents from './MediaCollectionContents.vue'
 import FadingCover from './FadingCover.vue'
+import CoverPreview from './CoverPreview.vue'
 import CatalogImportDialog from './CatalogImportDialog.vue'
 import TmdbCollectionMovies from './TmdbCollectionMovies.vue'
 import IgdbFranchiseGames from './IgdbFranchiseGames.vue'
@@ -44,6 +59,8 @@ import {
   versionFormats,
   mediaCategories as mediaTypes,
   mediaFormats,
+  musicFormats,
+  bookFormats,
   boardGameFormats,
   gamePlatforms,
   gameStoreOptions,
@@ -64,6 +81,7 @@ const props = withDefaults(
     item?: CollectionItem
     category?: CollectionCategory
     hideTrigger?: boolean
+    nested?: boolean
     items?: CollectionItem[]
     group?: CatalogGroup
     relatedItems?: CollectionItem[]
@@ -76,6 +94,26 @@ const emit = defineEmits<{
   'select-related': [id: number]
   'edit-item': [id: number, target: HTMLElement]
 }>()
+const {
+  items: orderedRelatedItems,
+  list: relatedList,
+  draggedIndex: relatedDraggedIndex,
+  dropIndex: relatedDropIndex,
+  start: startRelatedDrag,
+  over: overRelatedDrag,
+  drop: dropRelated,
+  end: endRelatedDrag,
+  move: moveRelated,
+} = useCatalogGroupReorder(
+  () => props.relatedItems,
+  () => (props.group ? `${catalogGroupKey(props.group)}:owned` : null),
+  (item) => item.id,
+  (a, b) =>
+    a.mediaType === 6 && b.mediaType === 6
+      ? (a.book?.seriesNumber ?? Number.MAX_SAFE_INTEGER) -
+        (b.book?.seriesNumber ?? Number.MAX_SAFE_INTEGER)
+      : 0,
+)
 const tvFranchise = ref<TvFranchiseSelection>({})
 const manualGroups = ref<ManualGroupSelection[]>([])
 const manualFranchiseField = ref<InstanceType<typeof ManualFranchiseField> | null>(null)
@@ -88,16 +126,31 @@ function catalogImported() {
   catalogPreview.value = null
   emit('saved')
 }
+const music = ref(emptyMusic())
+const book = ref(emptyBook())
 const form = reactive({ MediaType: 1, Name: '', MediaFormat: 1, Info: '' })
+const userRating = ref<number | null>(null)
 watch(
   () => form.MediaType,
   () => {
     if (!props.item) manualGroups.value = []
+    if (form.MediaType === 6 && !bookFormats.some((option) => option.value === form.MediaFormat))
+      form.MediaFormat = readCollectionDefaults().bookFormat ?? 11
+    else if (
+      form.MediaType === 5 &&
+      !musicFormats.some((option) => option.value === form.MediaFormat)
+    )
+      form.MediaFormat = readCollectionDefaults().musicFormat ?? 7
+    else if (
+      [1, 2].includes(form.MediaType) &&
+      !mediaFormats.some((option) => option.value === form.MediaFormat)
+    )
+      form.MediaFormat = readCollectionDefaults().mediaFormat
   },
 )
 const selectedVersion = ref(0)
 const addingVersion = computed(() => !!props.item && selectedVersion.value === -1)
-const canAddVersion = computed(() => !!props.item && [1, 2, 3].includes(props.item.mediaType))
+const canAddVersion = computed(() => !!props.item && [1, 2, 3, 6].includes(props.item.mediaType))
 const versions = computed(() => (props.item ? itemVersions(props.item) : []))
 const selectedOwnedVersion = computed(() =>
   versions.value.find((version) => version.id === selectedVersion.value),
@@ -116,7 +169,9 @@ function versionLabel(version: import('../models/collection').CollectionVersion)
   }
   return versionFormats(version)
     .map((value) => {
-      const option = mediaFormats.find((option) => option.value === value)
+      const option = (form.MediaType === 6 ? bookFormats : mediaFormats).find(
+        (option) => option.value === value,
+      )
       return option ? optionLabel(option) : '—'
     })
     .join(' / ')
@@ -129,7 +184,7 @@ function chooseVersion() {
     selectedStore.value = ''
     isPhysical.value = false
     form.MediaFormat =
-      mediaFormats.find(
+      (form.MediaType === 6 ? bookFormats : mediaFormats).find(
         (option) =>
           !versions.value.some((version) => versionFormats(version).includes(option.value)),
       )?.value ?? 1
@@ -207,11 +262,15 @@ const savedPlatform = computed(() =>
   ),
 )
 const isPcGame = computed(() => isVideoGame.value && selectedPlatform.value === pcPlatform)
-const hasMediaFormat = computed(() => form.MediaType === 1 || form.MediaType === 2)
+const hasMediaFormat = computed(
+  () =>
+    form.MediaType === 1 || form.MediaType === 2 || form.MediaType === 5 || form.MediaType === 6,
+)
 const formCategory = computed(
   () => mediaTypes.find((type) => type.value === form.MediaType)?.id ?? 'all',
 )
 const open = ref(false)
+const transferWishId = ref<number | null>(null)
 const saving = ref(false)
 const error = ref('')
 const errorParams = ref<Record<string, string>>({})
@@ -283,7 +342,12 @@ function finishClose() {
 }
 
 function optionLabel(option: { value: number; label: string }) {
-  return option.value === otherOption ? t('common.other') : option.label
+  if (form.MediaType === 6) return t(option.label)
+  return form.MediaType === 5 && option.value !== otherOption
+    ? t(`music.formats.${option.value}`)
+    : option.value === otherOption
+      ? t('common.other')
+      : option.label
 }
 
 function addTmdbMember(member: TmdbResult) {
@@ -299,6 +363,9 @@ function addTmdbMember(member: TmdbResult) {
       tmdbId: member.tmdbId,
       posterPath: member.posterPath,
       sourceMetadata: {
+        classifications: member.classifications,
+        localizedClassifications: member.localizedClassifications,
+        ratings: member.ratings,
         source: 'TMDB',
         title: member.title,
         originalTitle: member.originalTitle,
@@ -317,6 +384,9 @@ function addTmdbMember(member: TmdbResult) {
 }
 
 function prepareForm() {
+  transferWishId.value = null
+  const defaults = readCollectionDefaults()
+  userRating.value = props.item?.userRating ?? null
   manualGroups.value = props.item?.manualGroups?.map((group) => ({ ...group })) ?? []
   catalogPreview.value = null
   tvFranchise.value = props.item?.tvFranchise ? { id: props.item.tvFranchise.id } : {}
@@ -351,24 +421,39 @@ function prepareForm() {
   returnFocusTarget.value = null
   dismissMessage(error.value)
   error.value = ''
-  selectedPlatform.value = props.item?.platform ?? ''
+  selectedPlatform.value = props.item ? (props.item.platform ?? '') : defaults.gamePlatform
   selectedStore.value = props.item?.isPhysical ? '' : (props.item?.store ?? '')
-  isPhysical.value = props.item?.isPhysical ?? false
+  isPhysical.value = props.item ? (props.item.isPhysical ?? false) : defaults.isPhysical
   selectedBoardFormat.value =
     props.item?.mediaType === 4 &&
     boardGameFormats.some((format) => format.value === props.item?.mediaFormat)
       ? props.item.mediaFormat!
-      : ''
+      : props.item
+        ? ''
+        : defaults.boardGameFormat
   if (props.item) {
     Object.assign(form, {
-      Name: displayItemName(props.item, locale.value),
+      Name:
+        props.item.mediaType === 5 ? props.item.name : displayItemName(props.item, locale.value),
       MediaType: props.item.mediaType,
       MediaFormat: props.item.mediaFormat ?? '',
       Info: props.item.info ?? '',
     })
   } else {
     form.MediaType = mediaTypes.find((type) => type.id === props.category)?.value ?? 1
+    form.MediaFormat =
+      form.MediaType === 6
+        ? (defaults.bookFormat ?? 11)
+        : form.MediaType === 5
+          ? (defaults.musicFormat ?? 7)
+          : defaults.mediaFormat
   }
+  music.value = props.item?.music
+    ? structuredClone(JSON.parse(JSON.stringify(props.item.music)))
+    : emptyMusic()
+  book.value = props.item?.book
+    ? structuredClone(JSON.parse(JSON.stringify(props.item.book)))
+    : emptyBook()
   initialName.value = form.Name
 }
 
@@ -392,7 +477,7 @@ watch(
 async function save() {
   if (saving.value || catalogPreview.value || props.group) return
   if (!addingVersion.value && manualFranchiseField.value?.commit() === false) {
-    reportError('manualFranchises.nameRequired')
+    reportError(manualGroupTextKey(form.MediaType, 'nameRequired'))
     return
   }
   dismissMessage(error.value)
@@ -446,15 +531,32 @@ async function save() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ...form,
+          ...(transferWishId.value ? { WishlistId: transferWishId.value } : {}),
+          ...(!addingVersion.value && (userRating.value !== null || props.item?.userRating != null)
+            ? { UserRating: userRating.value, ClearUserRating: userRating.value === null }
+            : {}),
           ...(props.item && selectedVersion.value > 0 ? { VersionId: selectedVersion.value } : {}),
           Name: requestedName,
+          ...(form.MediaType === 6
+            ? {
+                Book: {
+                  ...book.value,
+                  title: requestedName,
+                  pageCount:
+                    book.value.pageCount === null || String(book.value.pageCount) === ''
+                      ? null
+                      : Number(book.value.pageCount),
+                },
+              }
+            : {}),
+          ...(form.MediaType === 5 ? { Music: { ...music.value, title: requestedName } } : {}),
           ...(form.MediaType === 2 &&
           !addingVersion.value &&
           (Object.keys(tvFranchise.value).length || props.item?.tvFranchise)
             ? { TvFranchise: tvFranchise.value }
             : {}),
           ...(!addingVersion.value &&
-          [1, 3].includes(form.MediaType) &&
+          [1, 3, 6].includes(form.MediaType) &&
           (manualGroups.value.length || props.item?.manualGroups?.length)
             ? { ManualGroups: manualGroups.value }
             : {}),
@@ -508,6 +610,10 @@ async function save() {
     if (!response.ok) {
       if (response.status === 409) {
         const problem = await response.json().catch(() => ({}))
+        if (problem.code === 'loan_active') {
+          reportError('loans.activeError')
+          return
+        }
         if (problem.code === 'collection_duplicate') {
           reportError('itemForm.duplicate', {
             name: typeof problem.name === 'string' ? problem.name : requestedName,
@@ -540,14 +646,32 @@ async function save() {
   }
 }
 
-function openEditor(target: HTMLElement) {
+function openEditor(target: HTMLElement, versionId = 0) {
   if (!props.item || open.value || pendingSave.value || transitioning.value) return
   prepareForm()
+  if (versionId !== 0 && versions.value.some((version) => version.id === versionId)) {
+    selectedVersion.value = versionId
+    chooseVersion()
+  }
   returnFocusTarget.value = target
   open.value = true
 }
 
-defineExpose({ openEditor })
+function openWish(entry: WishlistEntry, target?: HTMLElement) {
+  if (open.value || saving.value) return
+  prepareForm()
+  returnFocusTarget.value = target ?? null
+  form.Name = entry.name
+  form.MediaType = entry.mediaType
+  form.MediaFormat = entry.mediaFormat ?? 1
+  form.Info = entry.info ?? ''
+  selectedPlatform.value = entry.platform ?? ''
+  selectedBoardFormat.value = entry.mediaFormat ?? ''
+  isCollection.value = false
+  transferWishId.value = entry.id
+  open.value = true
+}
+defineExpose({ openEditor, openWish })
 
 function reportError(message: string, params: Record<string, string> = {}) {
   error.value = message
@@ -608,7 +732,13 @@ function reportError(message: string, params: Record<string, string> = {}) {
         @after-leave="finishClose"
         @leave-cancelled="transitioning = false"
       >
-        <div v-show="open" class="item-dialog-layer" :inert="!open" :aria-hidden="!open">
+        <div
+          v-if="!nested || open"
+          v-show="open"
+          class="item-dialog-layer"
+          :inert="!open"
+          :aria-hidden="!open"
+        >
           <Dialog.Backdrop class="item-dialog-backdrop" :hidden="false" />
           <Dialog.Positioner class="item-dialog-positioner">
             <Dialog.Content
@@ -617,7 +747,8 @@ function reportError(message: string, params: Record<string, string> = {}) {
               :class="{
                 'item-dialog-add': !item,
                 'item-dialog-edit': !!item,
-                'item-dialog-with-details': !!item?.sourceMetadata || !!catalogPreview,
+                'item-dialog-with-details':
+                  !!item?.sourceMetadata || !!item?.book || !!item?.music || !!catalogPreview,
                 'catalog-group-dialog': !!group,
               }"
               :hidden="false"
@@ -625,11 +756,13 @@ function reportError(message: string, params: Record<string, string> = {}) {
               <Dialog.Title class="item-dialog-title">{{
                 group
                   ? t(
-                      group.source === 'TMDB'
-                        ? 'catalogGroups.movieTitle'
-                        : group.source === 'IGDB'
-                          ? 'catalogGroups.gameTitle'
-                          : 'catalogGroups.title',
+                      item?.mediaType === 6
+                        ? 'catalogGroups.bookTitle'
+                        : group.source === 'TMDB'
+                          ? 'catalogGroups.movieTitle'
+                          : group.source === 'IGDB'
+                            ? 'catalogGroups.gameTitle'
+                            : 'catalogGroups.title',
                       { name: group.name },
                     )
                   : t(
@@ -642,11 +775,13 @@ function reportError(message: string, params: Record<string, string> = {}) {
                 {{
                   t(
                     group
-                      ? group.source === 'TMDB'
-                        ? 'catalogGroups.movieDescription'
-                        : group.source === 'IGDB'
-                          ? 'catalogGroups.gameDescription'
-                          : 'catalogGroups.description'
+                      ? item?.mediaType === 6
+                        ? 'catalogGroups.bookDescription'
+                        : group.source === 'TMDB'
+                          ? 'catalogGroups.movieDescription'
+                          : group.source === 'IGDB'
+                            ? 'catalogGroups.gameDescription'
+                            : 'catalogGroups.description'
                       : item
                         ? 'itemForm.editDescription'
                         : 'itemForm.description',
@@ -656,55 +791,66 @@ function reportError(message: string, params: Record<string, string> = {}) {
               <div
                 class="item-dialog-body"
                 :class="{
-                  'item-dialog-body-with-details': !!item?.sourceMetadata || !!catalogPreview,
+                  'item-dialog-body-with-details':
+                    !!item?.sourceMetadata || !!item?.book || !!item?.music || !!catalogPreview,
                 }"
               >
                 <div
-                  v-if="editPosterUrl || editMetadata"
+                  v-if="editPosterUrl || editMetadata || item?.book || item?.music"
                   class="item-dialog-source"
                   :class="{ 'item-dialog-source-with-poster': editPosterUrl && !posterFailed }"
                 >
-                  <ToolbarTooltip
+                  <CoverPreview
                     v-if="editPosterUrl && !posterFailed"
-                    v-slot="{ describedby }"
-                    :text="previewItem ? t(itemSourceTooltip(previewItem)) : ''"
-                    :disabled="!editSourceUrl"
-                    class="cover-tooltip item-dialog-cover-tooltip"
+                    :src="editPosterUrl"
+                    :name="previewItem ? displayItemName(previewItem, locale) : ''"
                   >
-                    <component
-                      :is="editSourceUrl ? 'a' : 'span'"
-                      :aria-describedby="describedby"
-                      :href="editSourceUrl"
-                      :target="editSourceUrl ? '_blank' : undefined"
-                      :rel="editSourceUrl ? 'noopener noreferrer' : undefined"
-                      :aria-label="
-                        previewItem && editSourceUrl
-                          ? t('sourceMetadata.openSource', {
-                              name: displayItemName(previewItem, locale),
-                              source: itemSourceName(previewItem),
-                            })
-                          : undefined
-                      "
-                      class="item-dialog-cover-link"
+                    <ToolbarTooltip
+                      v-slot="{ describedby }"
+                      :text="previewItem ? t(itemSourceTooltip(previewItem)) : ''"
+                      :disabled="!editSourceUrl"
+                      class="cover-tooltip item-dialog-cover-tooltip"
                     >
-                      <FadingCover
-                        mode="out-in"
-                        image-class="item-dialog-poster"
-                        :src="editPosterUrl"
-                        :alt="previewItem ? displayItemName(previewItem, locale) : ''"
-                        :width="120"
-                        :height="180"
-                        @error="
-                          (source) => {
-                            if (source === editPosterUrl) posterFailed = true
-                          }
+                      <component
+                        :is="editSourceUrl ? 'a' : 'span'"
+                        :aria-describedby="describedby"
+                        :href="editSourceUrl"
+                        :target="editSourceUrl ? '_blank' : undefined"
+                        :rel="editSourceUrl ? 'noopener noreferrer' : undefined"
+                        :aria-label="
+                          previewItem && editSourceUrl
+                            ? t('sourceMetadata.openSource', {
+                                name: displayItemName(previewItem, locale),
+                                source: itemSourceName(previewItem),
+                              })
+                            : undefined
                         "
-                      />
-                    </component>
-                  </ToolbarTooltip>
+                        class="item-dialog-cover-link"
+                      >
+                        <FadingCover
+                          mode="out-in"
+                          image-class="item-dialog-poster"
+                          :src="editPosterUrl"
+                          :alt="previewItem ? displayItemName(previewItem, locale) : ''"
+                          :width="120"
+                          :height="180"
+                          @error="
+                            (source) => {
+                              if (source === editPosterUrl) posterFailed = true
+                            }
+                          "
+                        />
+                      </component>
+                    </ToolbarTooltip>
+                  </CoverPreview>
                   <Transition name="details-fade" mode="out-in">
+                    <BookDetails v-if="item?.book" :book="item.book" />
+                    <MusicDetails
+                      v-else-if="item?.music && form.MediaType === 5"
+                      :music="item.music"
+                    />
                     <CollectionSourceDetails
-                      v-if="editMetadata"
+                      v-else-if="editMetadata"
                       :key="
                         catalogPreview
                           ? `preview:${catalogPreview.mediaType}:${catalogPreview.tmdbId ?? catalogPreview.igdbId}`
@@ -729,20 +875,56 @@ function reportError(message: string, params: Record<string, string> = {}) {
                       <strong>{{
                         t('catalogGroups.members', { count: relatedItems.length })
                       }}</strong>
+                      <small v-if="relatedItems.length > 1">{{
+                        t('catalogGroups.reorderHint')
+                      }}</small>
                       <nav
+                        ref="relatedList"
                         class="catalog-group-members"
                         :aria-label="t('catalogGroups.selectTitle')"
                       >
-                        <button
-                          v-for="entry in relatedItems"
-                          :key="entry.id"
-                          type="button"
-                          :aria-pressed="!catalogPreview && entry.id === item?.id"
-                          :data-related-id="entry.id"
-                          @click="selectRelated(entry.id)"
+                        <TransitionGroup
+                          name="collection-content"
+                          tag="div"
+                          class="catalog-group-member-items"
                         >
-                          {{ displayItemName(entry, locale) }}
-                        </button>
+                          <div
+                            v-for="(entry, index) in orderedRelatedItems"
+                            :key="entry.id"
+                            class="catalog-group-member"
+                            :data-collection-index="index"
+                            :class="{
+                              'collection-entry-dragging': relatedDraggedIndex === index,
+                              'collection-entry-drop-target':
+                                relatedDropIndex === index && relatedDraggedIndex !== index,
+                            }"
+                            @dragover="overRelatedDrag(index, $event)"
+                            @drop="dropRelated(index, $event)"
+                          >
+                            <CollectionDragHandle
+                              :index="index"
+                              :count="orderedRelatedItems.length"
+                              @click="selectRelated(entry.id)"
+                              @start="startRelatedDrag(index, $event)"
+                              @end="endRelatedDrag"
+                              @move="moveRelated(index, $event)"
+                            />
+                            <button
+                              type="button"
+                              class="catalog-group-member-name"
+                              :aria-pressed="!catalogPreview && entry.id === item?.id"
+                              :data-related-id="entry.id"
+                              @click="selectRelated(entry.id)"
+                            >
+                              {{ displayItemName(entry, locale) }}
+                              <small
+                                v-if="entry.mediaType === 6 && entry.book?.seriesNumber != null"
+                              >
+                                · {{ t('books.seriesPart', { number: entry.book.seriesNumber }) }}
+                              </small>
+                            </button>
+                          </div>
+                        </TransitionGroup>
                       </nav>
                       <TmdbCollectionMovies
                         v-if="open && group.source === 'TMDB' && !demoEnabled"
@@ -766,7 +948,7 @@ function reportError(message: string, params: Record<string, string> = {}) {
                         {{ t('demo.searchUnavailable') }}
                       </p>
                       <LinkFranchiseItem
-                        v-if="item && [1, 3].includes(item.mediaType)"
+                        v-if="item && [1, 3, 6].includes(item.mediaType)"
                         :group="group"
                         :media-type="item.mediaType"
                         :items="items"
@@ -846,7 +1028,11 @@ function reportError(message: string, params: Record<string, string> = {}) {
                         {{ t('itemForm.addVersionHint') }}
                       </p>
                       <label
-                        v-if="!addingVersion && (form.MediaType === 1 || item?.isCollection)"
+                        v-if="
+                          !transferWishId &&
+                          !addingVersion &&
+                          (form.MediaType === 1 || item?.isCollection)
+                        "
                         class="item-form-checkbox"
                       >
                         <input v-model="isCollection" name="IsCollection" type="checkbox" />
@@ -863,6 +1049,14 @@ function reportError(message: string, params: Record<string, string> = {}) {
                           maxlength="300"
                         />
                       </label>
+                      <BookFields
+                        v-if="form.MediaType === 6 && !item?.book?.googlebooksId"
+                        v-model="book"
+                      />
+                      <MusicFields
+                        v-if="form.MediaType === 5 && !item?.music?.discogsId"
+                        v-model="music"
+                      />
                       <TvFranchiseField
                         v-if="form.MediaType === 2 && !addingVersion"
                         v-model="tvFranchise"
@@ -870,12 +1064,17 @@ function reportError(message: string, params: Record<string, string> = {}) {
                         :session-key="`${open}:${item?.id ?? 'new'}`"
                       />
                       <ManualFranchiseField
-                        v-if="[1, 3].includes(form.MediaType) && !addingVersion"
+                        v-if="[1, 3, 6].includes(form.MediaType) && !addingVersion"
                         ref="manualFranchiseField"
                         v-model="manualGroups"
                         :media-type="form.MediaType"
                         :current="item?.manualGroups"
+                        :provider-groups="item?.sourceMetadata?.groups"
                         :session-key="`${open}:${item?.id ?? 'new'}`"
+                      />
+                      <BookSeriesNumberField
+                        v-if="form.MediaType === 6 && !addingVersion"
+                        v-model="book.seriesNumber"
                       />
                       <MediaCollectionContents
                         v-if="hasMediaFormat && isCollection && !addingVersion"
@@ -956,7 +1155,11 @@ function reportError(message: string, params: Record<string, string> = {}) {
                               {{ t('itemForm.chooseFormat') }}
                             </option>
                             <option
-                              v-for="format in mediaFormats"
+                              v-for="format in form.MediaType === 6
+                                ? bookFormats
+                                : form.MediaType === 5
+                                  ? musicFormats
+                                  : mediaFormats"
                               :key="format.value"
                               :value="format.value"
                             >
@@ -1007,6 +1210,7 @@ function reportError(message: string, params: Record<string, string> = {}) {
                         <input v-model="isPhysical" type="checkbox" name="IsPhysical" />
                         <span>{{ t('itemForm.isPhysical') }}</span>
                       </label>
+                      <StarRating v-if="!addingVersion" v-model="userRating" editable />
                       <label class="item-form-field">
                         <span>{{ t('itemForm.info') }}</span>
                         <textarea

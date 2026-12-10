@@ -106,12 +106,13 @@ describe('BGG expansion details', () => {
       expect(wrapper.get('.bgg-base-game-badge').text()).toBe(fi.bgg.baseGame)
       const required = wrapper.findAll('.bgg-required-game-badge')
       expect(required.map((link) => link.text())).toEqual(['Base game', 'Required expansion'])
-      expect(required.map((link) => link.attributes('href'))).toEqual([
+      const links = wrapper.findAll('.bgg-required-game-open')
+      expect(links.map((link) => link.attributes('href'))).toEqual([
         'https://boardgamegeek.com/boardgame/13',
         'https://boardgamegeek.com/boardgame/18',
       ])
       expect(
-        required.every(
+        links.every(
           (link) =>
             link.attributes('target') === '_blank' &&
             link.attributes('rel') === 'noopener noreferrer',

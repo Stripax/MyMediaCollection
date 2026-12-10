@@ -64,11 +64,13 @@ async function remove() {
     if (!response.ok) {
       const problem = await response.json().catch(() => ({}))
       error.value =
-        problem.code === 'collection_last_version'
-          ? 'versionDelete.lastVersion'
-          : response.status === 412 || response.status === 404
-            ? 'versionDelete.changed'
-            : 'versionDelete.error'
+        problem.code === 'loan_active'
+          ? 'loans.activeError'
+          : problem.code === 'collection_last_version'
+            ? 'versionDelete.lastVersion'
+            : response.status === 412 || response.status === 404
+              ? 'versionDelete.changed'
+              : 'versionDelete.error'
       show(error.value, 'error')
       return
     }

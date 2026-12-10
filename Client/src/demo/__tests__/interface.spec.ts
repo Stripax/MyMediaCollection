@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createI18n } from 'vue-i18n'
 import CatalogImportDialog from '../../components/CatalogImportDialog.vue'
+import BookImportDialog from '../../components/BookImportDialog.vue'
 import CollectionView from '../../views/CollectionView.vue'
 import { createAppRouter } from '../../router'
 import { createMemoryHistory } from 'vue-router'
@@ -20,7 +21,7 @@ afterEach(() => {
 const i18n = () => createI18n({ legacy: false, locale: 'fi', messages: { fi, en } })
 
 describe('Public demo interface', () => {
-  it.each(['tmdb', 'igdb', 'bgg'] as const)(
+  it.each(['tmdb', 'igdb', 'bgg', 'discogs'] as const)(
     'shows a snackbar instead of opening the %s search',
     async (source) => {
       enableDemo(createDemoApi().request)
@@ -43,6 +44,23 @@ describe('Public demo interface', () => {
       }
     },
   )
+
+  it('blocks Google Books imports with the same demo snackbar', async () => {
+    enableDemo(createDemoApi().request)
+    const network = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('Network forbidden'))
+    const wrapper = mount(BookImportDialog, {
+      global: { plugins: [i18n()] },
+      attachTo: document.body,
+    })
+    try {
+      await wrapper.get('button.books-add-button').trigger('click')
+      expect(useSnackbar().notice.value?.messageKey).toBe('demo.searchUnavailable')
+      expect(document.querySelector('[role="dialog"]')).toBeNull()
+      expect(network).not.toHaveBeenCalled()
+    } finally {
+      wrapper.unmount()
+    }
+  })
 
   it('loads the real collection view from the demo transport with no backend', async () => {
     vi.stubGlobal('scrollTo', vi.fn())

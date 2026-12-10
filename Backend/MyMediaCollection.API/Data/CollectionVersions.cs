@@ -15,7 +15,7 @@ public sealed partial class CollectionRepository
         using var transaction = connection.BeginTransaction(deferred: false);
         var item = (await ReadItemsAsync(connection, cancellationToken, transaction)).FirstOrDefault(item => item.Id == itemId);
         if (item is null) return null;
-        if (item.MediaType is not (MediaType.Movie or MediaType.TvSeries or MediaType.VideoGame) || request.MediaType != item.MediaType)
+        if (item.MediaType is not (MediaType.Movie or MediaType.TvSeries or MediaType.VideoGame or MediaType.Book) || request.MediaType != item.MediaType)
             throw new CollectionValidationException("Select a platform or format for this item's category.");
         var version = new CollectionVersion
         {
@@ -50,8 +50,9 @@ public sealed partial class CollectionRepository
         using var transaction = connection.BeginTransaction(deferred: false);
         var item = (await ReadItemsAsync(connection, cancellationToken, transaction)).FirstOrDefault(item => item.Id == itemId);
         var version = item?.Versions.FirstOrDefault(version => version.Id == versionId);
-        if (item is null || version is null || item.MediaType is not (MediaType.Movie or MediaType.TvSeries or MediaType.VideoGame)) return (null, null, null);
+        if (item is null || version is null || item.MediaType is not (MediaType.Movie or MediaType.TvSeries or MediaType.VideoGame or MediaType.Book)) return (null, null, null);
         if (version.DeletionToken != deletionToken) return (null, "collection_version_changed", null);
+        if (item.Loans?.Any(loan => loan.VersionId == versionId) == true) return (null, "loan_active", null);
         if (item.Versions.Count <= 1) return (null, "collection_last_version", null);
         string? undoToken = null;
         if (undo)
@@ -76,6 +77,7 @@ public sealed partial class CollectionRepository
                     UpdatedAt=strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE Id=@ItemId;
                 DELETE FROM CollectionSeasons WHERE CollectionItemId=@ItemId;
                 DELETE FROM CollectionVersions WHERE Id=@Id AND CollectionItemId=@ItemId;
+                UPDATE Loans SET VersionId=0 WHERE CollectionItemId=@ItemId AND VersionId=@Id AND ReturnedAt IS NULL;
                 """, new { ItemId = itemId, replacement.Id, replacement.MediaFormat, replacement.Platform,
                     replacement.Store, replacement.IsPhysical, replacement.IsCompleteBox, replacement.Info }, transaction,
                 cancellationToken: cancellationToken));
@@ -115,7 +117,7 @@ public sealed partial class CollectionRepository
         var related = candidates.Where(candidate => CollectionDuplicates.SameItem(item, candidate)).ToArray();
         var duplicate = related.FirstOrDefault(candidate => CollectionDuplicates.Matches(item, candidate));
         if (duplicate is not null) throw new DuplicateCollectionItemException(duplicate);
-        if (item.MediaType is not (MediaType.Movie or MediaType.TvSeries or MediaType.VideoGame) || related.Length == 0) return item;
+        if (item.MediaType is not (MediaType.Movie or MediaType.TvSeries or MediaType.VideoGame or MediaType.Book) || related.Length == 0) return item;
         var existing = related.OrderBy(candidate => candidate.Id).First();
         foreach (var version in item.Versions)
             await connection.ExecuteAsync(new CommandDefinition(
@@ -135,6 +137,9 @@ public sealed partial class CollectionRepository
             INSERT INTO CollectionManualCatalogGroups (CollectionId,Source,GroupId,Name)
             SELECT @CollectionItemId,Source,GroupId,Name FROM CollectionManualCatalogGroups WHERE CollectionId=@Id
             ON CONFLICT (CollectionId,Source,GroupId) DO NOTHING;
+            INSERT INTO CollectionUserRatings (CollectionId,Rating)
+            SELECT @CollectionItemId,Rating FROM CollectionUserRatings WHERE CollectionId=@Id
+            ON CONFLICT (CollectionId) DO NOTHING;
             DELETE FROM Collection WHERE Id = @Id;
             """,
             new { CollectionItemId = existing.Id, item.Id, item.TmdbMetadataId, item.IgdbMetadataId }, transaction, cancellationToken: cancellationToken));
@@ -148,7 +153,7 @@ public sealed partial class CollectionRepository
         using var transaction = connection.BeginTransaction(deferred: false);
         var merged = 0;
         var items = (await ReadItemsAsync(connection, cancellationToken, transaction)).ToList();
-        var ids = items.Where(item => item.MediaType is MediaType.Movie or MediaType.TvSeries or MediaType.VideoGame)
+        var ids = items.Where(item => item.MediaType is MediaType.Movie or MediaType.TvSeries or MediaType.VideoGame or MediaType.Book)
             .Select(item => item.Id).OrderDescending().ToArray();
         foreach (var id in ids)
         {

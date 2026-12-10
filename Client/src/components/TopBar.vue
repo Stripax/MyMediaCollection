@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import AppSettingsDialog from './AppSettingsDialog.vue'
 import { Menu } from '@ark-ui/vue/menu'
 import ToolbarTooltip from './ToolbarTooltip.vue'
 import ToolbarIcon from './ToolbarIcon.vue'
@@ -8,14 +9,22 @@ import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import LanguageSelector from './LanguageSelector.vue'
 import VersionHistoryDialog from './VersionHistoryDialog.vue'
+import WishlistDialog from './WishlistDialog.vue'
+import LoanListDialog from './LoanListDialog.vue'
+import { loadItemNameLanguage } from '../composables/useItemNameLanguage'
+import { loadItemDescriptionLanguage } from '../composables/useItemDescriptionLanguage'
 
 // Saved choices take precedence over the device defaults.
 const { t, locale: language } = useI18n({ useScope: 'global' })
 const brandIcon = `${import.meta.env.BASE_URL}favicon.svg`
+loadItemNameLanguage()
+loadItemDescriptionLanguage()
 const emit = defineEmits<{
   'theme-change': [theme: string]
   'matrix-rain-change': [enabled: boolean]
-  'matrix-rain-settings-change': [settings: { speed: number; brightness: number; density: number }]
+  'matrix-rain-settings-change': [
+    settings: { speed: number; brightness: number; density: number; characterSpeed: number },
+  ]
 }>()
 
 function readPreference(key: string): string | null {
@@ -38,15 +47,6 @@ function readNumberPreference(key: string, fallback: number, min: number, max: n
   const stored = readPreference(key)
   const value = stored === null ? NaN : Number(stored)
   return Number.isFinite(value) && value >= min && value <= max ? value : fallback
-}
-
-function handleRainKeydown(event: KeyboardEvent) {
-  if (
-    ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', ' ', 'Enter'].includes(
-      event.key,
-    )
-  )
-    event.stopPropagation()
 }
 
 function deviceLanguage() {
@@ -80,12 +80,30 @@ onBeforeUnmount(() => {
   delete document.documentElement.dataset.themeChanging
 })
 const matrixRain = ref(readPreference('mmc-matrix-rain') !== 'false')
-const rainDefaults = { speed: 100, brightness: 55, density: 100 }
+const rainDefaults = { speed: 100, brightness: 55, density: 100, characterSpeed: 50 }
 const rainSettings = reactive({
   speed: readNumberPreference('mmc-matrix-rain-speed', rainDefaults.speed, 25, 200),
   brightness: readNumberPreference('mmc-matrix-rain-brightness', rainDefaults.brightness, 10, 100),
   density: readNumberPreference('mmc-matrix-rain-density', rainDefaults.density, 0, 300),
+  characterSpeed: readNumberPreference(
+    'mmc-matrix-rain-character-speed',
+    rainDefaults.characterSpeed,
+    0,
+    100,
+  ),
 })
+const themeMenuOpen = ref(false)
+const settingsOpen = ref(false)
+const themeTrigger = ref<{ $el: HTMLButtonElement } | null>(null)
+function openSettings() {
+  themeMenuOpen.value = false
+  void nextTick(() => {
+    settingsOpen.value = true
+  })
+}
+function settingsClosed() {
+  void nextTick(() => themeTrigger.value?.$el.focus({ preventScroll: true }))
+}
 
 function resetRainSettings() {
   Object.assign(rainSettings, rainDefaults)
@@ -97,6 +115,7 @@ watch(
     savePreference('mmc-matrix-rain-speed', String(value.speed))
     savePreference('mmc-matrix-rain-brightness', String(value.brightness))
     savePreference('mmc-matrix-rain-density', String(value.density))
+    savePreference('mmc-matrix-rain-character-speed', String(value.characterSpeed))
     emit('matrix-rain-settings-change', value)
   },
   { immediate: true },
@@ -146,10 +165,19 @@ watch(
 <template>
   <header class="top-bar">
     <div class="top-bar-brand">
-      <RouterLink class="brand" :to="{ name: 'home' }">
-        <img :src="brandIcon" class="brand-icon" width="32" height="32" alt="" aria-hidden="true" />
-        <span>{{ t('title') }}</span>
-      </RouterLink>
+      <ToolbarTooltip v-slot="{ describedby }" :text="t('homeTooltip')" class="brand-tooltip">
+        <RouterLink class="brand" :to="{ name: 'home' }" :aria-describedby="describedby">
+          <img
+            :src="brandIcon"
+            class="brand-icon"
+            width="32"
+            height="32"
+            alt=""
+            aria-hidden="true"
+          />
+          <span>{{ t('title') }}</span>
+        </RouterLink>
+      </ToolbarTooltip>
       <span class="toolbar-divider" aria-hidden="true" />
       <VersionHistoryDialog />
       <span class="toolbar-divider" aria-hidden="true" />
@@ -157,6 +185,9 @@ watch(
     </div>
 
     <div class="settings" role="group" :aria-label="t('settings')">
+      <LoanListDialog />
+      <WishlistDialog />
+      <span class="toolbar-divider" aria-hidden="true" />
       <ToolbarTooltip v-slot="{ describedby }" text="Github">
         <a
           class="toolbar-button toolbar-icon-button"
@@ -170,9 +201,14 @@ watch(
         </a>
       </ToolbarTooltip>
       <LanguageSelector />
-      <Menu.Root :positioning="{ placement: 'bottom-end', gutter: 8 }" lazy-mount>
+      <Menu.Root
+        v-model:open="themeMenuOpen"
+        :positioning="{ placement: 'bottom-end', gutter: 8 }"
+        lazy-mount
+      >
         <ToolbarTooltip v-slot="{ describedby }" :text="t('topBar.themesAndInfo')">
           <Menu.Trigger
+            ref="themeTrigger"
             class="toolbar-button toolbar-icon-button theme-trigger"
             :aria-label="t('topBar.themesAndInfo')"
             :aria-describedby="describedby"
@@ -204,84 +240,28 @@ watch(
                   <ThemePreview theme="black" />
                 </Menu.RadioItem>
               </Menu.RadioItemGroup>
-              <template v-if="theme === 'black'">
-                <Menu.Separator class="language-menu-separator" />
-                <Menu.CheckboxItem
-                  v-model:checked="matrixRain"
-                  value="matrix-rain"
-                  class="language-menu-item matrix-rain-toggle"
-                  :close-on-select="false"
-                >
-                  <Menu.ItemText>{{ t('topBar.matrixRain') }}</Menu.ItemText>
-                  <span class="matrix-rain-switch" aria-hidden="true" />
-                </Menu.CheckboxItem>
-                <Transition
-                  name="matrix-settings"
-                  @before-enter="(element) => element.removeAttribute('inert')"
-                  @before-leave="(element) => element.setAttribute('inert', '')"
-                >
-                  <div v-if="matrixRain" class="matrix-settings-panel">
-                    <div class="matrix-settings-clip">
-                      <fieldset class="matrix-rain-settings" @keydown="handleRainKeydown">
-                        <legend>{{ t('topBar.matrixRainSettings') }}</legend>
-                        <label class="matrix-rain-setting">
-                          <span
-                            >{{ t('topBar.matrixRainSpeed') }}
-                            <output>{{ rainSettings.speed }} %</output></span
-                          >
-                          <input
-                            v-model.number="rainSettings.speed"
-                            name="MatrixRainSpeed"
-                            type="range"
-                            min="25"
-                            max="200"
-                            step="5"
-                          />
-                        </label>
-                        <label class="matrix-rain-setting">
-                          <span
-                            >{{ t('topBar.matrixRainBrightness') }}
-                            <output>{{ rainSettings.brightness }} %</output></span
-                          >
-                          <input
-                            v-model.number="rainSettings.brightness"
-                            name="MatrixRainBrightness"
-                            type="range"
-                            min="10"
-                            max="100"
-                            step="5"
-                          />
-                        </label>
-                        <label class="matrix-rain-setting">
-                          <span
-                            >{{ t('topBar.matrixRainDensity') }}
-                            <output>{{ rainSettings.density }} %</output></span
-                          >
-                          <input
-                            v-model.number="rainSettings.density"
-                            name="MatrixRainDensity"
-                            type="range"
-                            min="0"
-                            max="300"
-                            step="25"
-                          />
-                        </label>
-                        <button
-                          type="button"
-                          class="matrix-rain-reset"
-                          @click.stop="resetRainSettings"
-                        >
-                          {{ t('topBar.matrixRainReset') }}
-                        </button>
-                      </fieldset>
-                    </div>
-                  </div>
-                </Transition>
-              </template>
+              <Menu.Separator class="language-menu-separator" />
+              <Menu.Item
+                value="settings"
+                class="language-menu-item app-settings-menu-item"
+                @select="openSettings"
+                ><ToolbarIcon name="settings" /><Menu.ItemText>{{
+                  t('appSettings.title')
+                }}</Menu.ItemText></Menu.Item
+              >
             </Menu.Content>
           </Menu.Positioner>
         </Teleport>
       </Menu.Root>
+      <AppSettingsDialog
+        v-model:open="settingsOpen"
+        v-model:matrix-rain="matrixRain"
+        :theme="theme"
+        :rain-settings="rainSettings"
+        @update:rain-settings="Object.assign(rainSettings, $event)"
+        @reset-rain="resetRainSettings"
+        @closed="settingsClosed"
+      />
       <span class="toolbar-divider" aria-hidden="true" />
       <ToolbarTooltip
         v-slot="{ describedby }"

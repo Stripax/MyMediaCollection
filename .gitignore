@@ -20,3 +20,6 @@
 *.db
 *.db-shm
 *.db-wal
+
+# Private local Windows builds, collection backups and smoke-test data
+/artifacts/

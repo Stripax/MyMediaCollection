@@ -41,15 +41,18 @@ export function selectGroup(
     return group
   }
   const name = normalize(String(selection.name ?? selection.Name ?? ''))
-  if (!name || name.length > 200 || ![1, 2, 3].includes(type))
+  if (!name || name.length > 200 || ![1, 2, 3, 6].includes(type))
     throw new DemoValidationError('Invalid group')
   const found = choices.find((group) => normalize(group.name).toUpperCase() === name.toUpperCase())
   if (found) return found
   const group: CatalogGroup = {
     source: type === 2 ? 'TV' : 'LOCAL',
     id:
-      Math.max(0, ...state.groups.map((group) => group.id), ...choices.map((group) => group.id)) +
-      1,
+      Math.max(
+        0,
+        ...state.groups.map((group) => group.id),
+        ...state.collection.flatMap(itemCatalogGroups).map((group) => group.id),
+      ) + 1,
     name,
   }
   state.groups.push({ ...group, mediaType: type })
@@ -67,7 +70,7 @@ export function applyGroups(
     item.tvFranchise =
       selection && Object.keys(selection).length ? selectGroup(state, 2, selection) : null
   }
-  if (![1, 3].includes(item.mediaType)) item.manualGroups = []
+  if (![1, 3, 6].includes(item.mediaType)) item.manualGroups = []
   else if (input.manualGroups !== undefined) {
     if (!Array.isArray(input.manualGroups) || input.manualGroups.length > 20)
       throw new DemoValidationError('Invalid groups')

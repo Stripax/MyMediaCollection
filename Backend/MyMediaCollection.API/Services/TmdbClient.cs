@@ -34,7 +34,10 @@ public sealed class TmdbClient(HttpClient http, IConfiguration configuration)
         using var document = await GetAsync($"{Kind(type)}/{id}?language={language}", cancellationToken);
         if (document.RootElement.TryGetProperty("adult", out var adult) && adult.ValueKind == JsonValueKind.True)
             throw new TmdbException("tmdb_not_found", 404);
-        var item = Map(document.RootElement, type, language);
+        var item = Map(document.RootElement, type, language) with
+        {
+            Classifications = new CatalogClassifications { Genres = CatalogClassifications.ReadTerms(document.RootElement, "genres") }
+        };
         if (item.TmdbId != id) throw new TmdbException("tmdb_unavailable", 502);
         return type == MediaType.Movie ? item with { Groups = ReadCollection(document.RootElement) } : item;
     }
@@ -103,6 +106,9 @@ public sealed class TmdbClient(HttpClient http, IConfiguration configuration)
         var date = Text(item, type == MediaType.Movie ? "release_date" : "first_air_date");
         return new()
         {
+            Ratings = SourceRating.Create("TMDB", 10,
+                item.TryGetProperty("vote_average", out var average) && average.ValueKind==JsonValueKind.Number && average.TryGetDouble(out var score) ? score : null,
+                item.TryGetProperty("vote_count", out var votes) && votes.ValueKind==JsonValueKind.Number && votes.TryGetInt64(out var count) ? count : null),
             TmdbId = id, MediaType = type, Language = language,
             Title = Text(item, type == MediaType.Movie ? "title" : "name"),
             OriginalTitle = Text(item, type == MediaType.Movie ? "original_title" : "original_name"),

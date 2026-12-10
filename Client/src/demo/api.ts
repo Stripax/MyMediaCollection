@@ -1,5 +1,11 @@
 import seedCollection from './collection.json'
 import seedHistory from './version-history.json'
+import { emptyBook } from '../models/books'
+import { emptyMusic } from '../models/music'
+import { featureRequest, validFormat } from './features'
+import type { WishlistEntry } from '../models/wishlist'
+import { physicalVersions, type LoanEntry } from '../models/loans'
+import { validVersionNumber, compareVersionNumbers } from '../models/versionNumbers'
 import {
   availableGroups,
   selectGroup,
@@ -27,6 +33,9 @@ interface State {
   history: VersionEntry[]
   groups: DemoGroup[]
   undo: UndoEntry[]
+  wishlist: WishlistEntry[]
+  loans: LoanEntry[]
+  historyUndo: { token: string; entry: VersionEntry; expiresAt: number }[]
 }
 interface UndoEntry {
   token: string
@@ -42,6 +51,9 @@ const initialState = (): State => ({
   history: clone(seedHistory),
   groups: [],
   undo: [],
+  wishlist: [],
+  loans: [],
+  historyUndo: [],
 })
 const json = (value: unknown, status = 200) => Response.json(value, { status })
 const normalize = (name: string) => name.normalize('NFKC').trim().replace(/\s+/g, ' ').toUpperCase()
@@ -68,6 +80,20 @@ function sameItem(a: CollectionItem, b: CollectionItem) {
   if (a.tmdbId && b.tmdbId) return a.tmdbId === b.tmdbId
   if (a.igdbId && b.igdbId) return a.igdbId === b.igdbId
   if (a.bggId && b.bggId) return a.bggId === b.bggId
+  if (a.mediaType === 5) {
+    if (a.music?.discogsId && b.music?.discogsId) return a.music.discogsId === b.music.discogsId
+    if (normalize(a.music?.artist ?? '') !== normalize(b.music?.artist ?? '')) return false
+  }
+  if (a.mediaType === 6) {
+    if (a.book?.googlebooksId && a.book.googlebooksId === b.book?.googlebooksId) return true
+    if (a.book?.isbn.some((isbn) => b.book?.isbn.includes(isbn))) return true
+    if (
+      a.book?.authors.length &&
+      b.book?.authors.length &&
+      !a.book.authors.some((author) => b.book!.authors.map(normalize).includes(normalize(author)))
+    )
+      return false
+  }
   return names(a).some((name) => names(b).includes(name))
 }
 function sameVersion(type: number, a: CollectionVersion, b: CollectionVersion) {
@@ -124,7 +150,14 @@ export function createDemoApi(storage?: StoragePort) {
               typeof entry.versionNumber === 'string' && typeof entry.description === 'string',
           )
         )
-          return { ...state, groups: state.groups ?? [], undo: state.undo ?? [] }
+          return {
+            ...state,
+            groups: state.groups ?? [],
+            undo: state.undo ?? [],
+            wishlist: state.wishlist ?? [],
+            loans: state.loans ?? [],
+            historyUndo: state.historyUndo ?? [],
+          }
       }
     } catch {
       /* Corrupt or inaccessible storage starts from the sample. */
@@ -133,6 +166,7 @@ export function createDemoApi(storage?: StoragePort) {
   }
   function save(state: State) {
     state.undo = state.undo.filter((entry) => entry.expiresAt > Date.now())
+    state.historyUndo = state.historyUndo.filter((entry) => entry.expiresAt > Date.now())
     // A quota error must fail the operation instead of displaying a false success.
     storage?.setItem(demoStorageKey, JSON.stringify(state))
     memory = clone(state)
@@ -144,6 +178,66 @@ export function createDemoApi(storage?: StoragePort) {
     const path = address.pathname
     const state = read()
     try {
+      const feature = featureRequest(
+        path,
+        method,
+        options,
+        state,
+        () => save(state),
+        sameItem,
+        sameVersion,
+      )
+      if (feature) return feature
+      const historyAction = /^\/api\/version-history\/(\d+)\/(undo-delete|finalize-delete)$/.exec(
+        path,
+      )
+      if (historyAction && method === 'POST') {
+        const { token } = JSON.parse(String(options.body))
+        const pending = state.historyUndo.find(
+          (entry) =>
+            entry.entry.id === Number(historyAction[1]) &&
+            entry.token === token &&
+            entry.expiresAt > Date.now(),
+        )
+        if (historyAction[2] === 'finalize-delete') {
+          state.historyUndo = state.historyUndo.filter((entry) => entry !== pending)
+          save(state)
+          return new Response(null, { status: 204 })
+        }
+        if (!pending) return json({}, 404)
+        if (
+          state.history.some(
+            (entry) =>
+              entry.id === pending.entry.id ||
+              compareVersionNumbers(entry.versionNumber, pending.entry.versionNumber) === 0,
+          )
+        )
+          return json({ code: 'version_undo_conflict' }, 409)
+        state.history.unshift(pending.entry)
+        state.history.sort((a, b) => b.id - a.id)
+        state.historyUndo = state.historyUndo.filter((entry) => entry !== pending)
+        save(state)
+        return json(pending.entry)
+      }
+      if (path === '/api/tmdb/details' && method === 'GET') {
+        const id = Number(address.searchParams.get('tmdbId')),
+          type = Number(address.searchParams.get('mediaType'))
+        const item = state.collection.find((item) => item.tmdbId === id && item.mediaType === type)
+        const member = state.collection
+          .filter((item) => item.mediaType === type)
+          .flatMap((item) => item.collectionContents ?? [])
+          .find((member) => member.tmdbId === id)
+        const metadata = item?.sourceMetadata ?? member?.sourceMetadata
+        return metadata
+          ? json({
+              ...metadata,
+              tmdbId: id,
+              mediaType: type,
+              title: metadata.title,
+              posterPath: item?.posterPath ?? member?.posterPath,
+            })
+          : json({}, 404)
+      }
       if (method === 'GET' && path === '/api/catalog-groups')
         return json(availableGroups(state, Number(address.searchParams.get('mediaType'))))
       if (method === 'GET' && path === '/api/tv-franchises') return json(availableGroups(state, 2))
@@ -207,7 +301,7 @@ export function createDemoApi(storage?: StoragePort) {
       if (linkMatch && method === 'POST') {
         const item = state.collection.find((item) => item.id === Number(linkMatch[1]))
         if (!item) return json({}, 404)
-        if (![1, 3].includes(item.mediaType)) return json({}, 400)
+        if (![1, 3, 6].includes(item.mediaType)) return json({}, 400)
         const group = selectGroup(state, item.mediaType, JSON.parse(String(options.body)))
         const existing = item.manualGroups ?? []
         item.manualGroups = [
@@ -229,21 +323,44 @@ export function createDemoApi(storage?: StoragePort) {
         const index = state.history.findIndex((entry) => entry.id === id)
         if (method !== 'POST' && index < 0) return json({}, 404)
         if (method === 'DELETE') {
-          state.history.splice(index, 1)
+          const entry = state.history.splice(index, 1)[0]!
+          if (address.searchParams.get('undo') === 'true') {
+            const undoToken = crypto.randomUUID()
+            state.historyUndo.push({ token: undoToken, entry, expiresAt: Date.now() + 86400000 })
+            save(state)
+            return json({ undoToken })
+          }
           save(state)
           return new Response(null, { status: 204 })
         }
         if (!['POST', 'PUT'].includes(method)) return json({}, 405)
         const input = JSON.parse(String(options.body))
         if (!input.versionNumber?.trim() || !input.description?.trim()) return json({}, 400)
+        if (!validVersionNumber(input.versionNumber)) return json({ code: 'version_invalid' }, 400)
         if (
           state.history.some(
-            (entry) => entry.id !== id && entry.versionNumber === input.versionNumber.trim(),
+            (entry) =>
+              entry.id !== id &&
+              compareVersionNumbers(entry.versionNumber, input.versionNumber) === 0,
           )
         )
-          return json({}, 409)
+          return json({ code: 'version_exists' }, 409)
+        const latest = state.history
+          .map((entry) => entry.versionNumber)
+          .filter(validVersionNumber)
+          .sort(compareVersionNumbers)
+          .pop()
+        if (method === 'POST' && latest && compareVersionNumbers(input.versionNumber, latest) <= 0)
+          return json({ code: 'version_not_newer', currentVersion: latest }, 409)
         const entry: VersionEntry = {
-          id: method === 'POST' ? Math.max(0, ...state.history.map((entry) => entry.id)) + 1 : id,
+          id:
+            method === 'POST'
+              ? Math.max(
+                  0,
+                  ...state.history.map((entry) => entry.id),
+                  ...state.historyUndo.map((entry) => entry.entry.id),
+                ) + 1
+              : id,
           versionNumber: input.versionNumber.trim(),
           description: input.description.trim(),
           createdAt: method === 'POST' ? new Date().toISOString() : state.history[index]!.createdAt,
@@ -254,11 +371,25 @@ export function createDemoApi(storage?: StoragePort) {
         save(state)
         return json(entry, method === 'POST' ? 201 : 200)
       }
-      if (method === 'GET') return json(state.collection.map(responseItem))
+      if (method === 'GET')
+        return json(
+          state.collection.map((item) => ({
+            ...responseItem(item),
+            loans: state.loans.filter((loan) => loan.collectionItemId === item.id),
+          })),
+        )
       const index = state.collection.findIndex((item) => item.id === id)
       const existing = state.collection[index]
       if (method !== 'POST' && !existing) return json({}, 404)
       if (method === 'DELETE') {
+        if (
+          state.loans.some(
+            (loan) =>
+              loan.collectionItemId === id &&
+              (versionId === undefined || loan.versionId === Number(versionId)),
+          )
+        )
+          return json({ code: 'loan_active' }, 409)
         let undoEntry: UndoEntry | undefined
         if (address.searchParams.get('undo') === 'true')
           undoEntry = {
@@ -278,7 +409,14 @@ export function createDemoApi(storage?: StoragePort) {
           if (versions.length === 1) return json({ code: 'collection_last_version' }, 409)
           if (undoEntry) undoEntry.version = clone(version)
           existing.versions = versions.filter((entry) => entry.id !== version.id)
-          if (version.id === 0) existing.versions[0]!.id = 0
+          if (version.id === 0) {
+            const promoted = existing.versions[0]!.id
+            for (const loan of state.loans.filter(
+              (loan) => loan.collectionItemId === id && loan.versionId === promoted,
+            ))
+              loan.versionId = 0
+            existing.versions[0]!.id = 0
+          }
           synchronize(existing)
         } else state.collection.splice(index, 1)
         if (undoEntry) state.undo.push(undoEntry)
@@ -302,13 +440,27 @@ export function createDemoApi(storage?: StoragePort) {
         typeof input.name !== 'string' ||
         !input.name.trim() ||
         input.name.length > 300 ||
-        ![1, 2, 3, 4].includes(Number(input.mediaType))
+        ![1, 2, 3, 4, 5, 6].includes(Number(input.mediaType))
       )
         return json({}, 400)
       const type = Number(input.mediaType)
+      if (
+        !validFormat(
+          type,
+          type === 3 ? null : Number(input.mediaFormat),
+          type === 3 ? Number(input.platform) : null,
+        )
+      )
+        return json({}, 400)
+      if (input.wishlistId && !state.wishlist.some((wish) => wish.id === input.wishlistId))
+        return json({}, 404)
+      const finishWish = () => {
+        if (input.wishlistId)
+          state.wishlist = state.wishlist.filter((wish) => wish.id !== input.wishlistId)
+      }
       if (path.endsWith('/versions') && method === 'POST') {
         if (!existing) return json({}, 404)
-        if (type !== existing.mediaType || ![1, 2, 3].includes(type)) return json({}, 400)
+        if (type !== existing.mediaType || ![1, 2, 3, 6].includes(type)) return json({}, 400)
         const version = versionOf(
           {
             ...existing,
@@ -331,6 +483,7 @@ export function createDemoApi(storage?: StoragePort) {
             409,
           )
         existing.versions = [...itemVersions(existing), version]
+        finishWish()
         save(state)
         return json({ ...responseItem(existing), versionAdded: true }, 201)
       }
@@ -361,7 +514,23 @@ export function createDemoApi(storage?: StoragePort) {
         userId: null,
         updatedAt: existing ? new Date().toISOString() : null,
         createdAt: existing ? existing.createdAt : new Date().toISOString(),
+        music:
+          type === 5
+            ? { ...emptyMusic(), ...existing?.music, ...(input.music as CollectionItem['music']) }
+            : null,
+        book:
+          type === 6
+            ? { ...emptyBook(), ...existing?.book, ...(input.book as CollectionItem['book']) }
+            : null,
       }
+      if (
+        input.userRating !== undefined &&
+        input.userRating !== null &&
+        (typeof input.userRating !== 'number' || input.userRating < 0 || input.userRating > 5)
+      )
+        return json({}, 400)
+      if (input.clearUserRating) item.userRating = null
+      else if (typeof input.userRating === 'number') item.userRating = input.userRating
       if (type !== existing?.mediaType) {
         Object.assign(item, {
           tmdbId: null,
@@ -421,13 +590,34 @@ export function createDemoApi(storage?: StoragePort) {
           )
         : [edited]
       synchronize(item)
+      if (
+        existing &&
+        state.loans.some(
+          (loan) =>
+            loan.collectionItemId === id &&
+            (!physicalVersions(item).some((version) => version.id === loan.versionId) ||
+              item.mediaType !== existing.mediaType ||
+              itemVersions(item).find((version) => version.id === loan.versionId)?.mediaFormat !==
+                itemVersions(existing).find((version) => version.id === loan.versionId)
+                  ?.mediaFormat ||
+              itemVersions(item).find((version) => version.id === loan.versionId)?.platform !==
+                itemVersions(existing).find((version) => version.id === loan.versionId)?.platform),
+        )
+      )
+        return json({ code: 'loan_active' }, 409)
       const duplicate = state.collection.find(
-        (other) => other.id !== item.id && sameItem(other, item),
+        (other) =>
+          other.id !== item.id &&
+          sameItem(other, item) &&
+          (![4, 5].includes(type) ||
+            (type === 5 && !!item.music?.discogsId && !!other.music?.discogsId) ||
+            itemVersions(other).some((version) => sameVersion(type, version, edited))),
       )
       if (duplicate) {
         if (
           method === 'PUT' ||
           type === 4 ||
+          type === 5 ||
           itemVersions(duplicate).some((version) => sameVersion(type, version, edited))
         )
           return json(
@@ -441,11 +631,22 @@ export function createDemoApi(storage?: StoragePort) {
             id: Math.max(0, ...itemVersions(duplicate).map((version) => version.id)) + 1,
           },
         ]
+        if (duplicate.userRating == null) duplicate.userRating = item.userRating
+        duplicate.manualGroups = [
+          ...new Map(
+            [...(duplicate.manualGroups ?? []), ...(item.manualGroups ?? [])].map((group) => [
+              `${group.source}:${group.id}`,
+              group,
+            ]),
+          ).values(),
+        ]
+        finishWish()
         save(state)
         return json({ ...responseItem(duplicate), versionAdded: true }, 201)
       }
       if (method === 'POST') state.collection.unshift(item)
       else state.collection[index] = item
+      finishWish()
       save(state)
       return json(responseItem(item), method === 'POST' ? 201 : 200)
     } catch (error) {

@@ -4,7 +4,7 @@ using MyMediaCollection.API.Models;
 
 namespace MyMediaCollection.API.Data;
 
-public sealed class VersionHistoryRepository(IConfiguration configuration, IWebHostEnvironment environment)
+public sealed partial class VersionHistoryRepository(IConfiguration configuration, IWebHostEnvironment environment)
 {
     private SqliteConnection CreateConnection()
     {
@@ -27,14 +27,30 @@ public sealed class VersionHistoryRepository(IConfiguration configuration, IWebH
 
     public async Task<VersionHistoryEntry> CreateAsync(CreateVersionHistoryRequest request, CancellationToken cancellationToken)
     {
+        var number = request.VersionNumber.Trim();
+        if (!VersionNumber.IsValid(number)) throw new VersionNumberException("version_invalid");
         await using var connection = CreateConnection();
         await connection.OpenAsync(cancellationToken);
-        return await connection.QuerySingleAsync<VersionHistoryEntry>(new CommandDefinition(
+        // Serialize the comparison and insert so concurrent additions cannot
+        // both validate against the same outdated latest version.
+        using var transaction = connection.BeginTransaction(deferred: false);
+        var versions = (await connection.QueryAsync<string>(new CommandDefinition(
+            "SELECT VersionNumber FROM VersionHistory;", transaction: transaction, cancellationToken: cancellationToken)))
+            .Where(VersionNumber.IsValid).ToArray();
+        if (versions.Any(version => VersionNumber.Compare(number, version) == 0))
+            throw new VersionNumberException("version_exists");
+        var current = versions.Aggregate((string?)null, (latest, version) => latest is null || VersionNumber.Compare(version, latest) > 0 ? version : latest);
+        if (current is not null && VersionNumber.Compare(number, current) <= 0)
+            throw new VersionNumberException("version_not_newer", current);
+        var entry = await connection.QuerySingleAsync<VersionHistoryEntry>(new CommandDefinition(
             """
-            INSERT INTO VersionHistory (VersionNumber, Description) VALUES (@VersionNumber, @Description)
+            INSERT INTO VersionHistory (Id, VersionNumber, Description)
+            VALUES ((SELECT COALESCE(MAX(Id),0)+1 FROM (SELECT Id FROM VersionHistory UNION ALL SELECT EntryId AS Id FROM VersionHistoryUndo)), @VersionNumber, @Description)
             RETURNING Id, VersionNumber, Description, CreatedAt, UserId;
-            """, new { VersionNumber = request.VersionNumber.Trim(), Description = request.Description.Trim() },
-            cancellationToken: cancellationToken));
+            """, new { VersionNumber = number, Description = request.Description.Trim() },
+            transaction, cancellationToken: cancellationToken));
+        transaction.Commit();
+        return entry;
     }
 
     public async Task<VersionHistoryEntry?> UpdateAsync(long id, CreateVersionHistoryRequest request, CancellationToken cancellationToken)

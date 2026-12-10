@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount, type VueWrapper } from '@vue/test-utils'
 import { createI18n } from 'vue-i18n'
 import CollectionTable from '../CollectionTable.vue'
+import CollectionPagination from '../CollectionPagination.vue'
 import type { CollectionItem } from '../../models/collection'
 import fi from '../../lang/fi.json'
 import en from '../../lang/en.json'
@@ -61,6 +62,45 @@ afterEach(() => {
 
 describe('Collection pagination', () => {
   it.each(['fi', 'en'])(
+    'jumps to first/last page and shows translated animated tooltips in %s',
+    async (locale) => {
+      wrapper = mount(CollectionPagination, {
+        props: { page: 4, pageCount: 10, pageSize: 10, total: 100, disabled: false },
+        global: {
+          plugins: [createI18n({ legacy: false, locale, messages: { fi, en } })],
+          stubs: { transition: true },
+        },
+      })
+      const first = wrapper.get('.collection-page-first')
+      const last = wrapper.get('.collection-page-last')
+      const labels = (locale === 'fi' ? fi : en).collection.pagination
+      expect(first.attributes('aria-label')).toBe(labels.first)
+      expect(last.attributes('aria-label')).toBe(labels.last)
+      await wrapper.get('.collection-page-first-tooltip').trigger('mouseenter')
+      expect(document.body.querySelector('[role="tooltip"]')?.textContent).toBe(labels.first)
+      expect(first.attributes('aria-describedby')).toBe(
+        document.body.querySelector('[role="tooltip"]')?.id,
+      )
+      await first.trigger('click')
+      expect(wrapper.emitted('change')).toEqual([[1]])
+      expect(document.body.querySelector('[role="tooltip"]')).toBeNull()
+      await wrapper.get('.collection-page-last-tooltip').trigger('mouseenter')
+      expect(document.body.querySelector('[role="tooltip"]')?.textContent).toBe(labels.last)
+      await last.trigger('click')
+      expect(wrapper.emitted('change')).toEqual([[1], [10]])
+      await wrapper.setProps({ page: 1 })
+      expect(first.attributes('disabled')).toBeDefined()
+      expect(last.attributes('disabled')).toBeUndefined()
+      await wrapper.setProps({ page: 10 })
+      expect(first.attributes('disabled')).toBeUndefined()
+      expect(last.attributes('disabled')).toBeDefined()
+      await wrapper.setProps({ disabled: true })
+      expect(first.attributes('disabled')).toBeDefined()
+      expect(last.attributes('disabled')).toBeDefined()
+    },
+  )
+
+  it.each(['fi', 'en'])(
     'defaults to ten items and pages across the full filtered result in %s',
     async (locale) => {
       const table = await setup(locale)
@@ -71,7 +111,11 @@ describe('Collection pagination', () => {
           .get('select[name="PageSize"]')
           .findAll('option')
           .map((option) => option.attributes('value')),
-      ).toEqual(['10', '20', '30', 'all'])
+      ).toEqual(['10', '20', '30', '50', 'all'])
+      expect(table.find('.collection-pagination-settings select[name="PageSize"]').exists()).toBe(
+        true,
+      )
+      expect(table.find('.collection-filters select[name="PageSize"]').exists()).toBe(false)
       expect(table.get('.collection-pagination-range').text()).toBe(
         labels.collection.pagination.range
           .replace('{start}', '1')
@@ -95,6 +139,8 @@ describe('Collection pagination', () => {
 
   it('supports 20, 30 and all, resets the page and retains page size across category changes', async () => {
     const table = await setup()
+    await table.get('.collection-page-next').trigger('click')
+    await settle()
     await table.get('[data-page="3"]').trigger('click')
     await settle()
     for (const [size, count] of [
@@ -122,6 +168,8 @@ describe('Collection pagination', () => {
 
   it('searches and sorts the entire collection before paging and resets the page on criteria changes', async () => {
     const table = await setup()
+    await table.get('.collection-page-next').trigger('click')
+    await settle()
     await table.get('[data-page="3"]').trigger('click')
     await settle()
     await table.get('input[type="search"]').setValue('Item 31')
@@ -161,4 +209,62 @@ describe('Collection pagination', () => {
     expect(table.get('[aria-current="page"]').text()).toBe('1')
     expect(ids()).toEqual([1, 3, 5, 7, 9, 11, 13, 15, 17, 19])
   })
+
+  it('shows fifty items per page and restores that choice on the next visit', async () => {
+    const table = await setup()
+    const many = Array.from({ length: 81 }, (_, index) => ({
+      ...items[0]!,
+      id: index + 1,
+      name: `Item ${index + 1}`,
+    }))
+    await table.setProps({ items: many })
+    await settle()
+    await table.get('select[name="PageSize"]').setValue('50')
+    await settle()
+    expect(ids()).toHaveLength(50)
+    expect(ids()[49]).toBe(50)
+    expect(localStorage.getItem('mmc-page-size')).toBe('50')
+    await table.get('.collection-page-next').trigger('click')
+    await settle()
+    expect(ids()).toHaveLength(31)
+    expect(ids()[0]).toBe(51)
+    table.unmount()
+    const reopened = await setup()
+    expect((reopened.get('select[name="PageSize"]').element as HTMLSelectElement).value).toBe('50')
+    expect(ids()).toHaveLength(31)
+  })
+
+  it.each([
+    [1, 3, [1, 2, 3], 0],
+    [1, 4, [1, 2, 4], 1],
+    [2, 4, [2, 3, 4], 1],
+    [1, 10, [1, 2, 10], 1],
+    [4, 10, [4, 5, 10], 2],
+    [9, 10, [9, 10], 1],
+    [10, 10, [10], 1],
+  ])(
+    'shows current, next and last page with gaps for page %i of %i',
+    (page, pageCount, expected, gaps) => {
+      wrapper = mount(CollectionPagination, {
+        props: {
+          page: page as number,
+          pageCount: pageCount as number,
+          pageSize: 10,
+          total: (pageCount as number) * 10,
+          disabled: false,
+        },
+        global: { plugins: [createI18n({ legacy: false, locale: 'fi', messages: { fi, en } })] },
+      })
+      expect(
+        wrapper
+          .findAll('.collection-page-number')
+          .map((button) => Number(button.attributes('data-page'))),
+      ).toEqual(expected)
+      expect(wrapper.findAll('.collection-page-gap')).toHaveLength(gaps as number)
+      expect(wrapper.findAll('.collection-page-gap').every((gap) => gap.text() === '...')).toBe(
+        true,
+      )
+      expect(wrapper.get('[aria-current="page"]').text()).toBe(String(page))
+    },
+  )
 })

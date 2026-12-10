@@ -117,7 +117,7 @@ describe('owned movie series and franchises', () => {
       vi.stubGlobal('fetch', request)
       const table = await setup()
       const ownedId = source === 'TMDB' ? 1 : 3
-      await table.get(`tr[data-item-id="${ownedId}"] .catalog-group-badge`).trigger('click')
+      await table.get(`tr[data-item-id="${ownedId}"] .catalog-group-open-button`).trigger('click')
       const attribute = source === 'TMDB' ? 'data-movie-id' : 'data-game-id'
       await vi.waitFor(() => expect(document.querySelector(`[${attribute}="8"]`)).not.toBeNull())
       const dialog = new DOMWrapper(document.querySelector<HTMLElement>('.catalog-group-dialog')!)
@@ -187,14 +187,14 @@ describe('owned movie series and franchises', () => {
       })
       vi.stubGlobal('fetch', request)
       const table = await setup(locale)
-      await table.get('tr[data-item-id="3"] .catalog-group-badge').trigger('click')
+      await table.get('tr[data-item-id="3"] .catalog-group-open-button').trigger('click')
       await vi.waitFor(() => expect(document.querySelector('[data-game-id="8"]')).not.toBeNull())
       const dialog = new DOMWrapper(document.querySelector<HTMLElement>('.catalog-group-dialog')!)
       const labels = locale === 'fi' ? fi : en
       expect(dialog.get('[data-game-id="3"]').text()).toContain(labels.catalogGroups.owned)
       await dialog.get('[data-game-id="8"] .catalog-group-preview-name').trigger('click')
       expect(dialog.find('.catalog-group-preview-notice').exists()).toBe(true)
-      await dialog.get('[data-game-id="8"] > button').trigger('click')
+      await dialog.get('[data-game-id="8"] .positive-button').trigger('click')
       await vi.waitFor(() =>
         expect(document.querySelector('.catalog-dialog-selected')).not.toBeNull(),
       )
@@ -264,12 +264,12 @@ describe('owned movie series and franchises', () => {
       })
       vi.stubGlobal('fetch', request)
       const table = await setup(locale)
-      await table.get('tr[data-item-id="1"] .catalog-group-badge').trigger('click')
+      await table.get('tr[data-item-id="1"] .catalog-group-open-button').trigger('click')
       await vi.waitFor(() => expect(document.querySelector('[data-movie-id="8"]')).not.toBeNull())
       const dialog = new DOMWrapper(document.querySelector<HTMLElement>('.catalog-group-dialog')!)
       const messages = locale === 'fi' ? fi : en
       expect(dialog.get('[data-movie-id="1"]').text()).toContain(messages.catalogGroups.owned)
-      await dialog.get('[data-movie-id="2"] button').trigger('click')
+      await dialog.get('[data-movie-id="2"] .catalog-group-preview-name').trigger('click')
       await vi.waitFor(() =>
         expect(dialog.get('.catalog-group-members [aria-pressed="true"]').text()).toBe(
           'Dune Part Two',
@@ -277,7 +277,7 @@ describe('owned movie series and franchises', () => {
       )
       await dialog.get('[data-movie-id="8"] .catalog-group-preview-name').trigger('click')
       expect(dialog.find('.catalog-group-preview-notice').exists()).toBe(true)
-      await dialog.get('[data-movie-id="8"] > button').trigger('click')
+      await dialog.get('[data-movie-id="8"] .positive-button').trigger('click')
       await vi.waitFor(() =>
         expect(document.querySelector('.catalog-dialog-selected')).not.toBeNull(),
       )
@@ -296,7 +296,7 @@ describe('owned movie series and franchises', () => {
       )
       expect(table.emitted('changed')).toBeUndefined()
       expect(dialog.find('textarea[name="Info"]').exists()).toBe(false)
-      await dialog.get('[data-movie-id="8"] > button').trigger('click')
+      await dialog.get('[data-movie-id="8"] .positive-button').trigger('click')
       await vi.waitFor(() =>
         expect(importer.get('fieldset').element).toHaveProperty('disabled', false),
       )
@@ -317,7 +317,7 @@ describe('owned movie series and franchises', () => {
         items: [...items, { ...items[0]!, id: 8, name: 'Movie 8', tmdbId: 8 }],
       })
       expect(dialog.get('[data-movie-id="8"]').text()).toContain(messages.catalogGroups.owned)
-      expect(dialog.find('[data-movie-id="8"] > button').exists()).toBe(false)
+      expect(dialog.find('[data-movie-id="8"] .positive-button').exists()).toBe(false)
     },
   )
 
@@ -356,10 +356,10 @@ describe('owned movie series and franchises', () => {
         .findAll('tbody tr[data-item-id]:not([aria-hidden="true"])')
         .map((row) => row.attributes('data-item-id')),
     ).toEqual(['10', '11'])
-    await table.get('tr[data-item-id="10"] .catalog-group-badge').trigger('click')
+    await table.get('tr[data-item-id="10"] .catalog-group-open-button').trigger('click')
     await vi.waitFor(() => expect(document.querySelector('.catalog-group-dialog')).not.toBeNull())
     const dialog = new DOMWrapper(document.querySelector<HTMLElement>('.catalog-group-dialog')!)
-    expect(dialog.findAll('.catalog-group-members button').map((button) => button.text())).toEqual([
+    expect(dialog.findAll('.catalog-group-member-name').map((button) => button.text())).toEqual([
       'Stargate SG-1',
       'Stargate Atlantis',
     ])
@@ -379,7 +379,7 @@ describe('owned movie series and franchises', () => {
       document.querySelector<HTMLElement>('.item-dialog-edit:not(.catalog-group-dialog)')!,
     )
     expect(editor.get('input[name="Name"]').element).toHaveProperty('value', 'Stargate Atlantis')
-    expect(editor.get('select[name="TvFranchise"]').element).toHaveProperty('value', '99')
+    expect(editor.get('input[name="TvFranchise"]').element).toHaveProperty('value', 'Stargate')
   })
   it.each(['TMDB', 'IGDB'] as const)(
     'animates the shared %s editor height when switching titles',
@@ -399,7 +399,7 @@ describe('owned movie series and franchises', () => {
         })
       const first = source === 'TMDB' ? 1 : 3
       const second = source === 'TMDB' ? 2 : 5
-      await table.get(`tr[data-item-id="${first}"] .catalog-group-badge`).trigger('click')
+      await table.get(`tr[data-item-id="${first}"] .catalog-group-open-button`).trigger('click')
       await vi.waitFor(() => expect(document.querySelector('.catalog-group-dialog')).not.toBeNull())
       const dialog = new DOMWrapper(document.querySelector<HTMLElement>('.catalog-group-dialog')!)
       let height = 300
@@ -477,10 +477,10 @@ describe('owned movie series and franchises', () => {
     vi.stubGlobal('fetch', request)
     const table = await setup()
     await table.get('input[type="search"]').setValue('Part Two')
-    await table.get('tr[data-item-id="2"] .catalog-group-badge').trigger('click')
+    await table.get('tr[data-item-id="2"] .catalog-group-open-button').trigger('click')
     await vi.waitFor(() => expect(document.querySelector('.catalog-group-dialog')).not.toBeNull())
     const dialog = new DOMWrapper(document.querySelector<HTMLElement>('.catalog-group-dialog')!)
-    expect(dialog.findAll('.catalog-group-members button').map((button) => button.text())).toEqual([
+    expect(dialog.findAll('.catalog-group-member-name').map((button) => button.text())).toEqual([
       'Dune',
       'Dune Part Two',
     ])
@@ -525,7 +525,7 @@ describe('owned movie series and franchises', () => {
     'cancels the separate editor and returns to the franchise browser in %s',
     async (locale) => {
       const table = await setup(locale)
-      await table.get('tr[data-item-id="3"] .catalog-group-badge').trigger('click')
+      await table.get('tr[data-item-id="3"] .catalog-group-open-button').trigger('click')
       await vi.waitFor(() => expect(document.querySelector('.catalog-group-dialog')).not.toBeNull())
       const dialog = new DOMWrapper(document.querySelector<HTMLElement>('.catalog-group-dialog')!)
       expect(dialog.get('.catalog-group-edit-button').text()).toBe(

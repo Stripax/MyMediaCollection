@@ -1,0 +1,73 @@
+.item-dialog.books-dialog {
+  max-width: 72rem;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.books-results {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: auto;
+  max-height: 65dvh;
+}
+.books-add-button .catalog-button-logo {
+  width: 1.75rem;
+}
+.books-dialog-body {
+  flex: 0 1 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(18rem, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 1.5rem;
+  min-height: 0;
+  overflow: hidden;
+}
+.books-preview,
+.books-options {
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  max-height: 80dvh;
+  padding: 0.5rem;
+}
+.books-preview .collection-cover-link {
+  display: block;
+  width: 92px;
+}
+.books-options,
+.books-options > .item-form-fields {
+  align-content: start;
+  gap: 1rem;
+}
+.books-options .item-form-field {
+  align-content: start;
+  gap: 0.5rem;
+}
+.books-preview img {
+  width: 92px;
+  height: 138px;
+  object-fit: cover;
+  border-radius: 0.375rem;
+}
+.books-dialog > .item-dialog-actions,
+.books-dialog > .item-dialog-title,
+.books-dialog > .item-dialog-description,
+.books-dialog > .books-search,
+.books-dialog > p,
+.books-dialog > .service-attribution {
+  flex-shrink: 0;
+}
+.book-overview {
+  white-space: pre-line;
+}
+@media (max-width: 959px) {
+  .books-dialog-body {
+    display: block;
+    overflow: auto;
+  }
+  .books-preview,
+  .books-options {
+    overflow: visible;
+    max-height: none;
+  }
+}

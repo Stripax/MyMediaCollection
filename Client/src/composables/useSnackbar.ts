@@ -1,6 +1,6 @@
 import { computed, readonly, shallowRef } from 'vue'
 
-export type SnackbarType = 'success' | 'error' | 'info'
+export type SnackbarType = 'success' | 'error' | 'info' | 'warning'
 export const snackbarDuration = 4000
 export const snackbarVisibleLimit = 3
 

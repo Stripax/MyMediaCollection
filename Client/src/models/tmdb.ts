@@ -1,6 +1,8 @@
 import type { TmdbSeason } from './collection'
+import type { ClassifiedMetadata } from './classifications'
 
-export interface TmdbResult {
+export interface TmdbResult extends ClassifiedMetadata {
+  ratings?: import('./ratings').SourceRating | null
   groups?: import('./catalogGroups').CatalogGroup[] | null
   tmdbId: number
   mediaType: number
@@ -8,6 +10,7 @@ export interface TmdbResult {
   title: string
   originalTitle: string
   overview: string
+  localizedOverviews?: Partial<Record<'fi' | 'en', string>> | null
   releaseDate: string | null
   posterPath: string | null
   numberOfSeasons?: number | null

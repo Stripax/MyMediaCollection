@@ -35,7 +35,7 @@ public sealed partial class CollectionRepository(IConfiguration configuration, I
     {
         var command = new CommandDefinition(
             """
-            SELECT c."Id", c."Name", c."IsNameCustom", c."MediaType", c."MediaFormat", c."Platform", c."Store", c."IsPhysical", c."IsCompleteBox", c."IsCollection", c."BoardGameKind", c."BaseGamesJson", c."Info", c."CreatedAt", c."UpdatedAt", c."UserId",
+            SELECT c.BookJson, c.MusicJson, c."Id", c."Name", c."IsNameCustom", c."MediaType", c."MediaFormat", c."Platform", c."Store", c."IsPhysical", c."IsCompleteBox", c."IsCollection", c."BoardGameKind", c."BaseGamesJson", c."Info", c."CreatedAt", c."UpdatedAt", c."UserId",
                    c.TvFranchiseId, c."TmdbMetadataId", m."TmdbId", m."PosterPath", c."IgdbMetadataId", g."IgdbId", g."CoverImageId", c."BggMetadataId", b."BggId", b."ImageUrl" AS "BggImageUrl"
             FROM "Collection" c LEFT JOIN "TmdbMetadata" m ON m."Id" = c."TmdbMetadataId"
             LEFT JOIN "IgdbMetadata" g ON g."Id" = c."IgdbMetadataId"
@@ -46,7 +46,7 @@ public sealed partial class CollectionRepository(IConfiguration configuration, I
             """,
             new { MediaType = (int?)mediaType }, transaction, cancellationToken: cancellationToken);
         var items = await connection.QueryAsync<CollectionItem>(command);
-        return await WithSourceMetadataAsync(connection, items.AsList(), cancellationToken, transaction);
+        return await AttachLoansAsync(connection, await WithSourceMetadataAsync(connection, items.AsList(), cancellationToken, transaction), cancellationToken, transaction);
     }
 
     public async Task<IReadOnlySet<long>?> GetTmdbMemberIdsAsync(long id, CancellationToken cancellationToken)
@@ -76,12 +76,14 @@ public sealed partial class CollectionRepository(IConfiguration configuration, I
             UPDATE "Collection"
             SET "Name" = CASE WHEN @NameWasEdited = 0 AND "TmdbMetadataId" IS NOT NULL THEN "Name" ELSE @Name END,
                 "IsNameCustom" = CASE WHEN @NameWasEdited = 1 OR (@NameWasEdited IS NULL AND "Name" <> @Name) THEN 1 ELSE "IsNameCustom" END, "MediaType" = @MediaType, "MediaFormat" = CASE WHEN @VersionId > 0 THEN "MediaFormat" ELSE @MediaFormat END, "Platform" = CASE WHEN @VersionId > 0 THEN "Platform" ELSE @Platform END, "Store" = CASE WHEN @VersionId > 0 THEN "Store" ELSE @Store END, "IsPhysical" = CASE WHEN @VersionId > 0 THEN "IsPhysical" ELSE @IsPhysical END, "IsCollection" = CASE WHEN @MediaType IN (1,2) THEN COALESCE(@IsCollection,"IsCollection") ELSE 0 END, "IsCompleteBox" = CASE WHEN @VersionId > 0 THEN "IsCompleteBox" WHEN @IsCollection = 1 THEN 0 WHEN @MediaType = 2 THEN COALESCE(@IsCompleteBox, "IsCompleteBox") ELSE 0 END, "Info" = CASE WHEN @VersionId > 0 THEN "Info" ELSE @Info END,
+                BookJson = CASE WHEN @MediaType = 6 THEN @BookJson ELSE NULL END,
+                MusicJson = CASE WHEN @MediaType = 5 THEN @MusicJson ELSE NULL END,
                 "UpdatedAt" = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
                 "TmdbMetadataId" = CASE WHEN "MediaType" = @MediaType THEN "TmdbMetadataId" ELSE NULL END,
                 "IgdbMetadataId" = CASE WHEN "MediaType" = @MediaType THEN "IgdbMetadataId" ELSE NULL END,
                 "BggMetadataId" = CASE WHEN "MediaType" = @MediaType THEN "BggMetadataId" ELSE NULL END
             WHERE "Id" = @Id
-            RETURNING "Id", "Name", "IsNameCustom", "MediaType", "MediaFormat", "Platform", "Store", "IsPhysical", "IsCompleteBox", "IsCollection", "BoardGameKind", "BaseGamesJson", "Info", "CreatedAt", "UpdatedAt", "UserId", "TmdbMetadataId",
+            RETURNING BookJson, MusicJson, "Id", "Name", "IsNameCustom", "MediaType", "MediaFormat", "Platform", "Store", "IsPhysical", "IsCompleteBox", "IsCollection", "BoardGameKind", "BaseGamesJson", "Info", "CreatedAt", "UpdatedAt", "UserId", "TmdbMetadataId",
                 TvFranchiseId, (SELECT "TmdbId" FROM "TmdbMetadata" WHERE "Id" = "TmdbMetadataId") AS "TmdbId",
                 (SELECT "PosterPath" FROM "TmdbMetadata" WHERE "Id" = "TmdbMetadataId") AS "PosterPath",
                 "IgdbMetadataId",
@@ -93,6 +95,8 @@ public sealed partial class CollectionRepository(IConfiguration configuration, I
             """,
             new
             {
+                BookJson = request.MediaType == MediaType.Book ? JsonSerializer.Serialize(before.Book?.GooglebooksId is not null ? before.Book with { SeriesNumber = request.Book is null ? before.Book.SeriesNumber : request.Book.SeriesNumber } : request.Book is null ? before.Book : request.Book with { GooglebooksId = null, ImageUrl = null, Ratings = null }) : null,
+                MusicJson = request.MediaType == MediaType.Music ? JsonSerializer.Serialize(before.Music?.DiscogsId is > 0 ? before.Music : request.Music is null ? before.Music : request.Music with { DiscogsId = null, ImageUrl = null, Ratings = null }) : null,
                 Id = id, request.VersionId, request.IsCompleteBox, request.IsCollection, Name = request.Name.Trim(), request.NameWasEdited, MediaType = (int)request.MediaType,
                 MediaFormat = (int?)request.MediaFormat, Platform = (int?)request.Platform, Store = (int?)request.Store,
                 IsPhysical = request.MediaType == MediaType.VideoGame ? request.IsPhysical ?? false : (bool?)null,
@@ -101,6 +105,7 @@ public sealed partial class CollectionRepository(IConfiguration configuration, I
             transaction, cancellationToken: cancellationToken);
         var item = await connection.QuerySingleOrDefaultAsync<CollectionItem>(command);
         if (item is null) return null;
+        await SaveUserRatingAsync(connection,transaction,item,request,cancellationToken);
         var attachments = new Dictionary<long, CollectionContent>();
         foreach (var metadata in newMembers ?? [])
         {
@@ -118,11 +123,12 @@ public sealed partial class CollectionRepository(IConfiguration configuration, I
         else
             await SaveOwnershipAsync(connection, transaction, item, request, cancellationToken);
         var result = (await WithSourceMetadataAsync(connection, [item], cancellationToken, transaction))[0];
+        ValidateLoanedVersions(before, result);
         var editedVersion = result.Versions.Single(version => version.Id == (request.VersionId ?? 0));
         if (result.Versions.Any(version => version.Id != editedVersion.Id && CollectionDuplicates.SameVersion(result.MediaType, version, editedVersion)))
             throw new DuplicateCollectionItemException(result);
         transaction.Commit();
-        return result;
+        return result with { Loans = before.Loans };
     }
 
     public async Task<bool> DeleteAsync(long id, CancellationToken cancellationToken)
@@ -135,7 +141,7 @@ public sealed partial class CollectionRepository(IConfiguration configuration, I
         return await connection.ExecuteAsync(command) > 0;
     }
 
-    public async Task<CollectionItem> CreateAsync(CreateCollectionItemRequest request, CancellationToken cancellationToken, TmdbMetadata? metadata = null, IgdbMetadata? igdbMetadata = null, IReadOnlyList<TmdbMetadata>? translations = null, bool? useLocalizedName = null, BggMetadata? bggMetadata = null, IReadOnlyList<TmdbMetadata>? collectionMetadata = null)
+    public async Task<CollectionItem> CreateAsync(CreateCollectionItemRequest request, CancellationToken cancellationToken, TmdbMetadata? metadata = null, IgdbMetadata? igdbMetadata = null, IReadOnlyList<TmdbMetadata>? translations = null, bool? useLocalizedName = null, BggMetadata? bggMetadata = null, IReadOnlyList<TmdbMetadata>? collectionMetadata = null, MusicMetadata? musicMetadata = null, BookMetadata? bookMetadata = null)
     {
         await using var connection = CreateConnection();
         await connection.OpenAsync(cancellationToken);
@@ -146,6 +152,8 @@ public sealed partial class CollectionRepository(IConfiguration configuration, I
         long? bggMetadataId = null;
         if (bggMetadata is not null)
         {
+            await SaveClassificationsAsync(connection,"BGG",bggMetadata.BggId,MediaType.BoardGame,"en",bggMetadata.Classifications,cancellationToken,transaction);
+            await SaveRatingsAsync(connection,"BGG",bggMetadata.BggId,MediaType.BoardGame,bggMetadata.Ratings,cancellationToken,transaction);
             bggMetadataId = await connection.ExecuteScalarAsync<long>(new CommandDefinition(
                 """
                 INSERT INTO BggMetadata (BggId, Title, Overview, YearPublished, ImageUrl, MinPlayers, MaxPlayers, PlayingTime, MinAge, FetchedAt, IsExpansion, RequiredGamesJson)
@@ -161,6 +169,8 @@ public sealed partial class CollectionRepository(IConfiguration configuration, I
         }
         if (igdbMetadata is not null)
         {
+            await SaveClassificationsAsync(connection,"IGDB",igdbMetadata.IgdbId,MediaType.VideoGame,"en",igdbMetadata.Classifications,cancellationToken,transaction);
+            await SaveRatingsAsync(connection,"IGDB",igdbMetadata.IgdbId,MediaType.VideoGame,igdbMetadata.Ratings,cancellationToken,transaction);
             igdbMetadataId = await connection.ExecuteScalarAsync<long>(new CommandDefinition(
                 """
                 INSERT INTO "IgdbMetadata" ("IgdbId", "Title", "Overview", "ReleaseDate", "CoverImageId", "PlatformsJson", "FetchedAt", "SourceUrl")
@@ -187,11 +197,11 @@ public sealed partial class CollectionRepository(IConfiguration configuration, I
         var info = string.IsNullOrWhiteSpace(request.Info) ? null : request.Info.Trim();
         var command = new CommandDefinition(
             """
-            INSERT INTO "Collection" ("Name", "IsNameCustom", "MediaType", "MediaFormat", "Platform", "Store", "IsPhysical", "IsCompleteBox", "Info", "CreatedAt", "TmdbMetadataId", "IgdbMetadataId", "BggMetadataId", "IsCollection")
-            VALUES (@Name, @IsNameCustom, @MediaType, @MediaFormat, @Platform, @Store, @IsPhysical, @IsCompleteBox, @Info, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), @MetadataId, @IgdbMetadataId, @BggMetadataId, @IsCollection)
-            RETURNING "Id", "Name", "IsNameCustom", "MediaType", "MediaFormat", "Platform", "Store", "IsPhysical", "IsCompleteBox", "IsCollection", "BoardGameKind", "BaseGamesJson", "Info", "CreatedAt", "UpdatedAt", "UserId", "TmdbMetadataId", "IgdbMetadataId", "BggMetadataId";
+            INSERT INTO "Collection" (BookJson, MusicJson, "Name", "IsNameCustom", "MediaType", "MediaFormat", "Platform", "Store", "IsPhysical", "IsCompleteBox", "Info", "CreatedAt", "TmdbMetadataId", "IgdbMetadataId", "BggMetadataId", "IsCollection")
+            VALUES (@BookJson, @MusicJson, @Name, @IsNameCustom, @MediaType, @MediaFormat, @Platform, @Store, @IsPhysical, @IsCompleteBox, @Info, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), @MetadataId, @IgdbMetadataId, @BggMetadataId, @IsCollection)
+            RETURNING BookJson, MusicJson, "Id", "Name", "IsNameCustom", "MediaType", "MediaFormat", "Platform", "Store", "IsPhysical", "IsCompleteBox", "IsCollection", "BoardGameKind", "BaseGamesJson", "Info", "CreatedAt", "UpdatedAt", "UserId", "TmdbMetadataId", "IgdbMetadataId", "BggMetadataId";
             """,
-            new { Name = name, IsCompleteBox = request.MediaType == MediaType.TvSeries && request.IsCompleteBox == true, IsCollection = request.IsCollection == true, IsNameCustom = request.IsCollection == true || metadata is null || !(useLocalizedName ?? string.Equals(name, metadata.Title.Trim(), StringComparison.Ordinal)), MediaType = (int)request.MediaType, MediaFormat = (int?)request.MediaFormat, Platform = (int?)request.Platform, Store = (int?)request.Store, IsPhysical = request.MediaType == MediaType.VideoGame ? request.IsPhysical ?? false : (bool?)null, Info = info, MetadataId = metadataId, IgdbMetadataId = igdbMetadataId, BggMetadataId = bggMetadataId },
+            new { BookJson = request.MediaType == MediaType.Book ? JsonSerializer.Serialize(bookMetadata is not null ? bookMetadata with { SeriesNumber = request.Book?.SeriesNumber } : request.Book is null ? null : request.Book with { GooglebooksId = null, ImageUrl = null, Ratings = null }) : null, MusicJson = request.MediaType == MediaType.Music ? JsonSerializer.Serialize(musicMetadata ?? (request.Music is null ? null : request.Music with { DiscogsId = null, ImageUrl = null, Ratings = null })) : null, Name = name, IsCompleteBox = request.MediaType == MediaType.TvSeries && request.IsCompleteBox == true, IsCollection = request.IsCollection == true, IsNameCustom = request.IsCollection == true || metadata is null || !(useLocalizedName ?? string.Equals(name, metadata.Title.Trim(), StringComparison.Ordinal)), MediaType = (int)request.MediaType, MediaFormat = (int?)request.MediaFormat, Platform = (int?)request.Platform, Store = (int?)request.Store, IsPhysical = request.MediaType == MediaType.VideoGame ? request.IsPhysical ?? false : (bool?)null, Info = info, MetadataId = metadataId, IgdbMetadataId = igdbMetadataId, BggMetadataId = bggMetadataId },
             transaction,
             cancellationToken: cancellationToken);
         var item = await connection.QuerySingleAsync<CollectionItem>(command);
@@ -206,7 +216,9 @@ public sealed partial class CollectionRepository(IConfiguration configuration, I
         if (!saved.VersionAdded || saved.TvFranchiseId is null)
             saved = await SaveTvFranchiseAsync(connection, transaction, saved, request.TvFranchise, cancellationToken);
         await SaveManualGroupsAsync(connection, transaction, saved, request.ManualGroups, cancellationToken, merge: saved.VersionAdded);
+        await SaveUserRatingAsync(connection,transaction,saved,request,cancellationToken,merge:saved.VersionAdded);
         saved = (await WithSourceMetadataAsync(connection, [saved], cancellationToken, transaction))[0];
+        await CompleteWishlistAsync(connection, transaction, request, saved, cancellationToken);
         transaction.Commit();
         return saved;
     }
@@ -241,6 +253,8 @@ public sealed partial class CollectionRepository(IConfiguration configuration, I
                 """, new { metadata.TmdbId, metadata.MediaType, metadata.Language, metadata.Title, metadata.OriginalTitle, metadata.Overview, metadata.ReleaseDate, metadata.PosterPath, metadata.NumberOfSeasons, metadata.NumberOfEpisodes, SeasonsJson = JsonSerializer.Serialize(metadata.Seasons) }, transaction, cancellationToken: cancellationToken));
         if (metadata.MediaType == MediaType.Movie && metadata.Groups is not null)
             await SaveCatalogGroupsAsync(connection, "TMDB", metadata.TmdbId, metadata.Groups, metadata.Language, cancellationToken, transaction);
+        await SaveRatingsAsync(connection,"TMDB",metadata.TmdbId,metadata.MediaType,metadata.Ratings,cancellationToken,transaction);
+        await SaveClassificationsAsync(connection,"TMDB",metadata.TmdbId,metadata.MediaType,metadata.Language,metadata.Classifications,cancellationToken,transaction);
         return id;
     }
 
@@ -353,7 +367,8 @@ public sealed partial class CollectionRepository(IConfiguration configuration, I
             game.CollectionItemId is long parentId && parents.TryGetValue(parentId, out var parent) && parent.MediaType == MediaType.BoardGame && parentId != item.Id
                 ? game with { Name = parent.Name, BggId = parent.BggId }
                 : game with { CollectionItemId = null }).ToArray() }).ToList();
-        return await AttachVersionsAsync(connection, transaction, resolved, cancellationToken);
+        var versioned=await AttachVersionsAsync(connection, transaction, resolved, cancellationToken);
+        return await AttachClassificationsAsync(connection,await AttachRatingsAsync(connection,versioned,cancellationToken,transaction),cancellationToken,transaction);
     }
 
     private sealed class ParentGameRow

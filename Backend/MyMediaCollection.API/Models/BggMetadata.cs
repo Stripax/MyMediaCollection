@@ -4,6 +4,10 @@ namespace MyMediaCollection.API.Models;
 
 public sealed record BggMetadata
 {
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public CatalogClassifications? Classifications { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public SourceRating? Ratings { get; init; }
     public long BggId { get; init; }
     public string Title { get; init; } = "";
     public string Overview { get; init; } = "";

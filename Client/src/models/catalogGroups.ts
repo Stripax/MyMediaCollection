@@ -19,6 +19,14 @@ export function catalogGroupKey(group: CatalogGroup) {
   return `${group.source}:${group.id}`
 }
 
+export function manualGroupTextKey(mediaType: number | '', key: string) {
+  if (mediaType === 1) return `manualFranchises.movie.${key}`
+  if (mediaType === 3) return `manualFranchises.game.${key}`
+  if (mediaType === 2) return `tvFranchises.${key}`
+  if (mediaType === 6) return `manualFranchises.book.${key}`
+  return `manualFranchises.${key}`
+}
+
 export function itemCatalogGroups(item: CollectionItem): CatalogGroup[] {
   const groups = [
     ...(item.mediaType === 2 && item.tvFranchise ? [item.tvFranchise] : []),
@@ -31,7 +39,8 @@ export function itemCatalogGroups(item: CollectionItem): CatalogGroup[] {
     (group) =>
       (item.mediaType === 1 && (group.source === 'TMDB' || group.source === 'LOCAL')) ||
       (item.mediaType === 2 && group.source === 'TV') ||
-      (item.mediaType === 3 && (group.source === 'IGDB' || group.source === 'LOCAL')),
+      (item.mediaType === 3 && (group.source === 'IGDB' || group.source === 'LOCAL')) ||
+      (item.mediaType === 6 && group.source === 'LOCAL'),
   )
   return [...new Map(groups.map((group) => [catalogGroupKey(group), group])).values()]
 }

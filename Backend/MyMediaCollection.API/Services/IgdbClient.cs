@@ -9,7 +9,7 @@ namespace MyMediaCollection.API.Services;
 
 public sealed class IgdbClient(HttpClient http, IgdbAccess access, IConfiguration configuration)
 {
-    private const string Fields = "fields name,slug,summary,first_release_date,cover.image_id,platforms.name,franchise.id,franchise.name,franchises.id,franchises.name;";
+    private const string Fields = "fields name,slug,summary,first_release_date,cover.image_id,platforms.name,franchise.id,franchise.name,franchises.id,franchises.name,rating,rating_count,aggregated_rating,aggregated_rating_count,genres.id,genres.name;";
     private const int PageSize = 20;
 
     public async Task<IgdbSearchPage> SearchAsync(string query, int page, CancellationToken cancellationToken)
@@ -73,6 +73,8 @@ public sealed class IgdbClient(HttpClient http, IgdbAccess access, IConfiguratio
 
     private static IgdbMetadata Map(JsonElement item)
     {
+        static double? Score(JsonElement item,string field) => item.TryGetProperty(field,out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetDouble(out var number) ? number : null;
+        static long? Count(JsonElement item,string field) => item.TryGetProperty(field,out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out var number) ? number : null;
         static string Text(JsonElement root, string key) => root.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString()! : "";
         if (item.ValueKind != JsonValueKind.Object || !item.TryGetProperty("id", out var identifier) || identifier.ValueKind != JsonValueKind.Number || !identifier.TryGetInt64(out var id) || id <= 0)
             throw new IgdbException("igdb_unavailable");
@@ -83,6 +85,8 @@ public sealed class IgdbClient(HttpClient http, IgdbAccess access, IConfiguratio
             releaseDate = DateTimeOffset.FromUnixTimeSeconds(timestamp).ToString("yyyy-MM-dd");
         return new()
         {
+            Classifications = new CatalogClassifications { Genres = CatalogClassifications.ReadTerms(item, "genres") },
+            Ratings = SourceRating.Create("IGDB",100,Score(item,"rating"),Count(item,"rating_count"),Score(item,"aggregated_rating"),Count(item,"aggregated_rating_count")),
             Groups = ReadFranchises(item),
             IgdbId = id, Title = Text(item, "name"), Overview = Text(item, "summary"), ReleaseDate = releaseDate,
             CoverImageId = Regex.IsMatch(cover, "^[A-Za-z0-9_-]+$") ? cover : null,

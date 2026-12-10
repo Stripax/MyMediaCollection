@@ -52,6 +52,14 @@ const categories = [
     icon: 'M7 8h10l4 10-2 2-5-4h-4l-5 4-2-2z M7 10v4M5 12h4M16 11h.01M18 13h.01',
   },
   { id: 'boardGames', icon: 'M4 4h16v16H4z M8 8h.01M16 8h.01M12 12h.01M8 16h.01M16 16h.01' },
+  {
+    id: 'music',
+    icon: 'M9 18V5l12-2v13M9 9l12-2M9 18a3 3 0 1 1-3-3c1.7 0 3 1.3 3 3z M21 16a3 3 0 1 1-3-3c1.7 0 3 1.3 3 3z',
+  },
+  {
+    id: 'books',
+    icon: 'M3 3h7a3 3 0 0 1 2 1 3 3 0 0 1 2-1h7v17h-7a3 3 0 0 0-2 1 3 3 0 0 0-2-1H3z M12 4v17',
+  },
 ] as const
 </script>
 

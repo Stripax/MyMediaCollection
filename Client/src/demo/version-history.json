@@ -1,5 +1,117 @@
 [
   {
+    "id": 22,
+    "versionNumber": "0.8.3",
+    "description": "Added loanlist",
+    "createdAt": "2026-12-10T12:15:34.586Z",
+    "userId": null
+  },
+  {
+    "id": 21,
+    "versionNumber": "0.8.2",
+    "description": "Added feature to view bigger picture",
+    "createdAt": "2026-12-10T11:13:04.973Z",
+    "userId": null
+  },
+  {
+    "id": 20,
+    "versionNumber": "0.8.1",
+    "description": "Added changing characters to coderain",
+    "createdAt": "2026-12-10T11:09:22.234Z",
+    "userId": null
+  },
+  {
+    "id": 19,
+    "versionNumber": "0.8.0",
+    "description": "Added Books category",
+    "createdAt": "2026-12-09T10:21:12.585Z",
+    "userId": null
+  },
+  {
+    "id": 18,
+    "versionNumber": "0.7.2",
+    "description": "Fixes for wishlist",
+    "createdAt": "2026-12-09T09:07:12.112Z",
+    "userId": null
+  },
+  {
+    "id": 17,
+    "versionNumber": "0.7.1",
+    "description": "Fixes for adding music items",
+    "createdAt": "2026-12-08T00:03:24.502Z",
+    "userId": null
+  },
+  {
+    "id": 16,
+    "versionNumber": "0.7.0",
+    "description": "Added Music category",
+    "createdAt": "2026-12-07T23:38:45.615Z",
+    "userId": null
+  },
+  {
+    "id": 15,
+    "versionNumber": "0.6.6",
+    "description": "Added wishlist",
+    "createdAt": "2026-12-07T23:38:25.892Z",
+    "userId": null
+  },
+  {
+    "id": 14,
+    "versionNumber": "0.6.5",
+    "description": "Improved franchise selection",
+    "createdAt": "2026-12-07T19:44:48.992Z",
+    "userId": null
+  },
+  {
+    "id": 13,
+    "versionNumber": "0.6.4",
+    "description": "Added settings page",
+    "createdAt": "2026-12-07T18:26:27.390Z",
+    "userId": null
+  },
+  {
+    "id": 12,
+    "versionNumber": "0.6.3",
+    "description": "Improvements for version control history",
+    "createdAt": "2026-12-07T17:52:51.792Z",
+    "userId": null
+  },
+  {
+    "id": 11,
+    "versionNumber": "0.6.2",
+    "description": "Moved game\u0027s copy type to tags",
+    "createdAt": "2026-12-07T17:12:15.055Z",
+    "userId": null
+  },
+  {
+    "id": 10,
+    "versionNumber": "0.6.1",
+    "description": "Added filtering using tags",
+    "createdAt": "2026-12-07T15:12:16.559Z",
+    "userId": null
+  },
+  {
+    "id": 9,
+    "versionNumber": "0.6",
+    "description": "Added ratings",
+    "createdAt": "2026-12-07T13:41:44.357Z",
+    "userId": null
+  },
+  {
+    "id": 8,
+    "versionNumber": "0.5.1",
+    "description": "Improved franchise feature",
+    "createdAt": "2026-12-04T14:05:56.314Z",
+    "userId": null
+  },
+  {
+    "id": 7,
+    "versionNumber": "0.5.0",
+    "description": "Franchise info added",
+    "createdAt": "2026-12-04T12:10:22.661Z",
+    "userId": null
+  },
+  {
     "id": 6,
     "versionNumber": "0.4.2",
     "description": "Footer added",

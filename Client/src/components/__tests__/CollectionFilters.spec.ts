@@ -107,6 +107,115 @@ afterEach(() => {
 })
 
 describe('Collection table filters', () => {
+  it.each(['fi', 'en'])(
+    'filters loans together with search, category and the borrowed format in %s',
+    async (locale) => {
+      const table = await setup('all', locale)
+      const loan = (id: number) => [
+        {
+          id,
+          collectionItemId: id,
+          versionId: 0,
+          borrower: 'Friend',
+          createdAt: '2026-12-10T12:00:00Z',
+        },
+      ]
+      const mixed: CollectionItem = {
+        ...items[2]!,
+        mediaFormat: 2,
+        loans: loan(3),
+        versions: [
+          { id: 0, mediaFormat: 2, info: null },
+          { id: 7, mediaFormat: 3, info: null },
+        ],
+      }
+      const loanItems: CollectionItem[] = [
+        { ...items[0]!, loans: loan(1) },
+        items[1]!,
+        mixed,
+        { ...items[8]!, loans: loan(9) },
+        { ...items[10]!, loans: loan(11) },
+      ]
+      await table.setProps({ items: loanItems })
+      const filter = table.get('select[name="FilterLoanStatus"]')
+      expect(filter.get('option[value="loaned"]').text()).toBe(
+        (locale === 'fi' ? fi : en).loans.onlyLoaned,
+      )
+      await filter.setValue('loaned')
+      expect(ids()).toEqual([1, 3, 9, 11])
+      await table.get('input[type="search"]').setValue('Matrix')
+      expect(ids()).toEqual([1])
+      await table.get('input[type="search"]').setValue('')
+      await table.get('select[name="FilterCategory"]').setValue('1')
+      await filter.setValue('loaned')
+      expect(ids()).toEqual([1, 3])
+      await table.get('select[name="FilterFormat"]').setValue('3')
+      expect(ids()).toEqual([])
+      await table.get('select[name="FilterFormat"]').setValue('2')
+      expect(ids()).toEqual([1, 3])
+      await table.setProps({
+        items: loanItems.map((item) => (item.id === 1 ? { ...item, loans: [] } : item)),
+      })
+      expect(ids()).toEqual([3])
+      await table.get('.collection-filters-clear').trigger('click')
+      expect(filter.element).toHaveProperty('value', '')
+      expect(ids()).toEqual([1, 2, 3, 9, 11])
+    },
+  )
+
+  it.each(['fi', 'en'])(
+    'filters personal ratings by inclusive half-star minimum or missing rating in %s',
+    async (locale) => {
+      const table = await setup('all', locale)
+      const ratedItems: CollectionItem[] = [
+        { ...items[0]!, userRating: 3 },
+        { ...items[1]!, userRating: 3.5 },
+        { ...items[2]!, userRating: 2.5 },
+        { ...items[3]!, userRating: 5 },
+        { ...items[4]!, userRating: null },
+        { ...items[5]! },
+      ]
+      await table.setProps({ items: ratedItems })
+      const filter = table.get('select[name="FilterUserRating"]')
+      expect(filter.get('option[value="3.5"]').text()).toBe(
+        locale === 'fi' ? 'Vähintään 3,5 / 5' : 'At least 3.5 / 5',
+      )
+      expect(filter.get('option[value="unrated"]').text()).toBe(
+        (locale === 'fi' ? fi : en).ratings.noOwn,
+      )
+      await filter.setValue('3')
+      expect(ids()).toEqual([1, 2, 4])
+      await filter.setValue('3.5')
+      expect(ids()).toEqual([2, 4])
+      await filter.setValue('5')
+      expect(ids()).toEqual([4])
+      await filter.setValue('unrated')
+      expect(ids()).toEqual([5, 6])
+      await filter.setValue('')
+      expect(ids()).toEqual([1, 2, 3, 4, 5, 6])
+      await filter.setValue('3')
+      await table.get('input[type="search"]').setValue('Matrix')
+      expect(ids()).toEqual([1])
+      await table.get('input[type="search"]').setValue('')
+      await table.get('[data-rating-sort="own"]').trigger('click')
+      expect(ids()).toEqual([4, 2, 1])
+      await table.get('.collection-filters-clear').trigger('click')
+      expect((filter.element as HTMLSelectElement).value).toBe('')
+      expect(ids()).toEqual([4, 2, 1, 3, 5, 6])
+      await table.get('select[name="FilterCategory"]').setValue('1')
+      await filter.setValue('3')
+      await table.get('select[name="FilterFormat"]').setValue('2')
+      expect(ids()).toEqual([1])
+      await table.setProps({
+        items: ratedItems.map((item) => (item.id === 1 ? { ...item, userRating: 2 } : item)),
+      })
+      expect(ids()).toEqual([])
+      await table.setProps({ category: 'tvSeries' })
+      await vi.waitFor(() => expect(ids()).toEqual([4, 5]))
+      expect((filter.element as HTMLSelectElement).value).toBe('')
+    },
+  )
+
   it('shows every platform badge and combines filters against the same owned version', async () => {
     const table = await setup('videoGames')
     await table.setProps({

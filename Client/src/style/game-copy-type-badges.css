@@ -1,0 +1,25 @@
+.game-copy-type-badges {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  flex-shrink: 0;
+}
+.game-copy-type-badge {
+  --filter-tag-color: var(--theme-tag-slate);
+  min-height: 0;
+  padding: 0.125rem 0.5rem;
+  border: 1px solid var(--filter-tag-color);
+  border-radius: 1rem;
+  background: transparent;
+  color: var(--filter-tag-color);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.game-copy-type-badge[data-copy-type='physical'] {
+  --filter-tag-color: var(--theme-tag-amber);
+}
+.game-copy-type-badge[data-copy-type='digital'] {
+  --filter-tag-color: var(--theme-tag-cyan);
+}

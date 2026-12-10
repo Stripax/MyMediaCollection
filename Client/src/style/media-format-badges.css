@@ -23,7 +23,8 @@
 .media-format-badge[data-media-format='3'] {
   --format-badge-color: var(--theme-tag-red);
 }
-.media-format-badge[data-media-format='2'] {
+.media-format-badge[data-media-format='2'],
+.media-format-badge[data-media-format='6'] {
   --format-badge-color: var(--theme-tag-blue);
 }
 .media-format-badge[data-media-format='1'] {

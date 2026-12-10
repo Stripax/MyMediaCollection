@@ -1,4 +1,7 @@
-export interface BggResult {
+import type { ClassifiedMetadata } from './classifications'
+
+export interface BggResult extends ClassifiedMetadata {
+  ratings?: import('./ratings').SourceRating | null
   bggId: number
   title: string
   overview: string

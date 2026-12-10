@@ -12,6 +12,11 @@ defineProps<{
     | 'trash'
     | 'info'
     | 'plus'
+    | 'heart'
+    | 'book'
+    | 'hand'
+    | 'user'
+    | 'globe'
 }>()
 </script>
 
@@ -26,7 +31,28 @@ defineProps<{
     stroke-linecap="round"
     stroke-linejoin="round"
   >
-    <template v-if="name === 'settings'">
+    <template v-if="name === 'user'">
+      <circle cx="12" cy="7" r="4" />
+      <path d="M4 21v-2a8 8 0 0 1 16 0v2" />
+    </template>
+    <template v-else-if="name === 'globe'">
+      <circle cx="12" cy="12" r="9" />
+      <ellipse cx="12" cy="12" rx="4" ry="9" />
+      <path d="M3 12h18" />
+    </template>
+    <path
+      v-else-if="name === 'hand'"
+      d="M8 13V5a1.5 1.5 0 0 1 3 0v6-8a1.5 1.5 0 0 1 3 0v8-6a1.5 1.5 0 0 1 3 0v7-4a1.5 1.5 0 0 1 3 0v7c0 4-2.5 7-6 7h-1c-2 0-3.5-1-5-3l-4-5a1.5 1.5 0 0 1 2-2l2 1Z"
+    />
+    <path
+      v-else-if="name === 'book'"
+      d="M3 3h7a3 3 0 0 1 2 1 3 3 0 0 1 2-1h7v17h-7a3 3 0 0 0-2 1 3 3 0 0 0-2-1H3z M12 4v17"
+    />
+    <path
+      v-else-if="name === 'heart'"
+      d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z"
+    />
+    <template v-else-if="name === 'settings'">
       <path
         d="m9 3-.5 2a8 8 0 0 0-2 1.2l-2-.6-2 3.4L4 10.5a8 8 0 0 0 0 3l-1.5 1.5 2 3.4 2-.6a8 8 0 0 0 2 1.2l.5 2h6l.5-2a8 8 0 0 0 2-1.2l2 .6 2-3.4-1.5-1.5a8 8 0 0 0 0-3L21.5 9l-2-3.4-2 .6a8 8 0 0 0-2-1.2L15 3Z"
       />

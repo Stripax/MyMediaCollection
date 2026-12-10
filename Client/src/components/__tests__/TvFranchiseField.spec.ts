@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DOMWrapper, flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createI18n } from 'vue-i18n'
 import TvFranchiseField from '../TvFranchiseField.vue'
@@ -19,80 +19,152 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+beforeEach(() => {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  )
+})
+async function typeFranchise(dialog: DOMWrapper<Element> | VueWrapper, name: string) {
+  const input = dialog.get('input[name="TvFranchise"]')
+  ;(input.element as HTMLInputElement).focus()
+  await flushPromises()
+  await input.setValue(name)
+  await flushPromises()
+}
+function mountField(locale = 'fi', current = false) {
+  const app = mount(TvFranchiseField, {
+    props: {
+      modelValue: current ? { id: 7 } : {},
+      current: current ? franchise : null,
+      sessionKey: 'first',
+      'onUpdate:modelValue': (value: { id?: number; name?: string }) =>
+        wrapper!.setProps({ modelValue: value }),
+    },
+    attachTo: document.body,
+    global: { plugins: plugins(locale) },
+  })
+  wrapper = app
+  return app
+}
+const options = () =>
+  Array.from(document.querySelectorAll('[role="option"]')).map((item) => item.textContent?.trim())
 describe('TV franchise selection', () => {
+  it.each(['fi', 'en'])(
+    'shows Add only for a changed name and confirms the selection in %s',
+    async (locale) => {
+      const request = vi.fn().mockResolvedValue(json([franchise]))
+      vi.stubGlobal('fetch', request)
+      const app = mountField(locale, true)
+      expect(app.find('.tv-franchise-add').exists()).toBe(false)
+      await typeFranchise(app, 'A new franchise')
+      expect(app.get('.tv-franchise-add').text()).toBe((locale === 'fi' ? fi : en).tvFranchises.add)
+      await typeFranchise(app, franchise.name)
+      expect(app.find('.tv-franchise-add').exists()).toBe(false)
+      await typeFranchise(app, '   ')
+      expect(app.find('.tv-franchise-add').exists()).toBe(false)
+      await typeFranchise(app, '  A new franchise  ')
+      await app.get('.tv-franchise-add').trigger('click')
+      await flushPromises()
+      expect(app.props('modelValue')).toEqual({ name: 'A new franchise' })
+      expect(app.find('.tv-franchise-add').exists()).toBe(false)
+      expect(app.get('input').attributes('aria-expanded')).toBe('false')
+      expect(request).toHaveBeenCalledTimes(1)
+      expect(request.mock.calls[0]![0]).toBe('/api/tv-franchises')
+    },
+  )
+  it('shows Add for a new name in an empty field and resets when reopened', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json([franchise])))
+    const app = mountField()
+    expect(app.find('.tv-franchise-add').exists()).toBe(false)
+    await typeFranchise(app, 'New franchise')
+    expect(app.find('.tv-franchise-add').exists()).toBe(true)
+    await app.get('.tv-franchise-add').trigger('click')
+    await flushPromises()
+    expect(app.find('.tv-franchise-add').exists()).toBe(false)
+    await app.setProps({ sessionKey: 'second', modelValue: {} })
+    expect((app.get('input').element as HTMLInputElement).value).toBe('')
+    expect(app.find('.tv-franchise-add').exists()).toBe(false)
+    await typeFranchise(app, 'Another franchise')
+    expect(app.find('.tv-franchise-add').exists()).toBe(true)
+  })
   it('refreshes available franchises when the form is reopened', async () => {
     const request = vi
       .fn()
       .mockResolvedValueOnce(json([franchise]))
       .mockResolvedValueOnce(json([franchise, { source: 'TV', id: 8, name: 'Star Trek' }]))
     vi.stubGlobal('fetch', request)
-    wrapper = mount(TvFranchiseField, {
-      props: { modelValue: {}, sessionKey: 'first' },
-      global: { plugins: plugins() },
-    })
-    await wrapper.get('.tv-franchise-field').trigger('focusin')
+    const app = mountField()
+    await typeFranchise(app, 'Star')
+    expect(options()).not.toContain('Star Trek')
+    await app.setProps({ sessionKey: 'second', modelValue: {} })
+    await app.get('input').trigger('blur')
+    await app.get('.tv-franchise-field').trigger('focusin')
     await flushPromises()
-    expect(wrapper.get('select').text()).not.toContain('Star Trek')
-    await wrapper.setProps({ sessionKey: 'second' })
-    await wrapper.get('.tv-franchise-field').trigger('focusin')
-    await flushPromises()
-    expect(wrapper.get('select').text()).toContain('Star Trek')
+    await typeFranchise(app, 'Star')
+    expect(options()).toContain('Star Trek')
     expect(request).toHaveBeenCalledTimes(2)
   })
   it.each(['fi', 'en'])(
-    'loads existing choices lazily, selects, creates and clears in %s',
+    'searches, selects, creates and clears franchises in %s',
     async (locale) => {
-      const request = vi.fn().mockResolvedValue(json([franchise]))
+      const request = vi
+        .fn()
+        .mockResolvedValue(json([franchise, { source: 'TV', id: 8, name: 'Star Trek' }]))
       vi.stubGlobal('fetch', request)
-      wrapper = mount(TvFranchiseField, {
-        props: { modelValue: {} },
-        global: { plugins: plugins(locale) },
-      })
+      const app = mountField(locale)
       expect(request).not.toHaveBeenCalled()
-      await wrapper.get('.tv-franchise-field').trigger('focusin')
+      await typeFranchise(app, 'gate')
+      expect(options()).toContain('Stargate')
+      expect(options()).not.toContain('Star Trek')
+      await new DOMWrapper(document.body).get('[role="option"][data-value="7"]').trigger('click')
       await flushPromises()
-      await wrapper.get('select').setValue('7')
-      expect(wrapper.emitted('update:modelValue')?.slice(-1)[0]).toEqual([{ id: 7 }])
-      await wrapper.setProps({ modelValue: { id: 7 } })
-      await wrapper.get('select').setValue('new')
-      await wrapper.setProps({ modelValue: { name: '' } })
-      expect(wrapper.get('input').element.closest('label')?.textContent).toContain(
-        (locale === 'fi' ? fi : en).tvFranchises.newName,
-      )
-      await wrapper.get('input').setValue('New franchise')
-      expect(wrapper.emitted('update:modelValue')?.slice(-1)[0]).toEqual([{ name: 'New franchise' }])
-      await wrapper.get('select').setValue('')
-      expect(wrapper.emitted('update:modelValue')?.slice(-1)[0]).toEqual([{}])
+      expect(app.emitted('update:modelValue')?.slice(-1)[0]).toEqual([{ id: 7 }])
+      expect((app.get('input').element as HTMLInputElement).value).toBe('Stargate')
+      await typeFranchise(app, 'New franchise')
+      expect(options()).toContain((locale === 'fi' ? fi : en).tvFranchises.create)
+      await new DOMWrapper(document.body).get('[role="option"][data-value="new"]').trigger('click')
+      await flushPromises()
+      expect(app.emitted('update:modelValue')?.slice(-1)[0]).toEqual([{ name: 'New franchise' }])
+      await typeFranchise(app, '')
+      expect(app.emitted('update:modelValue')?.slice(-1)[0]).toEqual([{}])
       expect(request).toHaveBeenCalledExactlyOnceWith(
         '/api/tv-franchises',
         expect.objectContaining({ signal: expect.any(AbortSignal) }),
       )
     },
   )
-
+  it('reuses an exact existing name instead of offering a duplicate franchise', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json([franchise])))
+    const app = mountField()
+    await typeFranchise(app, '  stargate  ')
+    expect(app.props('modelValue')).toEqual({ id: 7 })
+    expect(document.querySelector('[role="option"][data-value="new"]')).toBeNull()
+  })
   it('retains the current franchise if loading fails and permits retry', async () => {
     const request = vi
       .fn()
       .mockResolvedValueOnce(json({}, 503))
       .mockResolvedValueOnce(json([franchise]))
     vi.stubGlobal('fetch', request)
-    wrapper = mount(TvFranchiseField, {
-      props: { modelValue: { id: 7 }, current: franchise },
-      global: { plugins: plugins() },
-    })
-    await wrapper.get('.tv-franchise-field').trigger('focusin')
+    const app = mountField('fi', true)
+    ;(app.get('input').element as HTMLInputElement).focus()
     await flushPromises()
-    expect(wrapper.get('[role="alert"]').text()).toContain(fi.tvFranchises.loadError)
-    expect(wrapper.get('select').text()).toContain('Stargate')
-    expect((wrapper.get('select').element as HTMLSelectElement).value).toBe('7')
-    await wrapper.get('[role="alert"] button').trigger('click')
+    expect(app.get('[role="alert"]').text()).toContain(fi.tvFranchises.loadError)
+    expect((app.get('input').element as HTMLInputElement).value).toBe('Stargate')
+    await app.get('[role="alert"] button').trigger('click')
     await flushPromises()
-    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    expect(app.find('[role="alert"]').exists()).toBe(false)
     expect(request).toHaveBeenCalledTimes(2)
   })
-
   it('creates a new franchise with a manually added series and validates its name', async () => {
-    const request = vi.fn().mockResolvedValue(json({ id: 42, name: 'SG-1' }))
+    const request = vi.fn(async (url: string, _options?: RequestInit) =>
+      json(url === '/api/tv-franchises' ? [] : { id: 42, name: 'SG-1' }),
+    )
     vi.stubGlobal('fetch', request)
     wrapper = mount(CollectionItemDialog, {
       props: { category: 'tvSeries' },
@@ -103,19 +175,20 @@ describe('TV franchise selection', () => {
     await flushPromises()
     const dialog = new DOMWrapper(document.querySelector<HTMLElement>('[role="dialog"]')!)
     await dialog.get('input[name="Name"]').setValue('SG-1')
-    await dialog.get('select[name="TvFranchise"]').setValue('new')
-    await dialog.get('form').trigger('submit')
-    expect(request).not.toHaveBeenCalled()
-    expect(dialog.get('.item-form-error').text()).toBe(fi.tvFranchises.nameRequired)
-    await dialog.get('input[name="NewTvFranchiseName"]').setValue('Stargate')
+    await typeFranchise(dialog, 'Stargate')
     await dialog.get('form').trigger('submit')
     await vi.waitFor(() => expect(wrapper!.emitted('saved')).toHaveLength(1))
-    expect(request.mock.calls[0]![0]).toBe('/api/collection')
-    expect(JSON.parse(request.mock.calls[0]![1].body).TvFranchise).toEqual({ name: 'Stargate' })
+    expect(request.mock.calls.some(([url]) => url === '/api/collection')).toBe(true)
+    expect(
+      JSON.parse(request.mock.calls.find(([url]) => url === '/api/collection')![1]!.body as string)
+        .TvFranchise,
+    ).toEqual({ name: 'Stargate' })
   })
 
   it('can clear a series franchise when editing while retaining the series category', async () => {
-    const request = vi.fn().mockResolvedValue(json({ id: 42, name: 'Atlantis' }))
+    const request = vi.fn(async (url: string, _options?: RequestInit) =>
+      json(url === '/api/tv-franchises' ? [franchise] : { id: 42, name: 'Atlantis' }),
+    )
     vi.stubGlobal('fetch', request)
     wrapper = mount(CollectionItemDialog, {
       props: {
@@ -134,14 +207,17 @@ describe('TV franchise selection', () => {
     await wrapper.get('.collection-edit-button').trigger('click')
     await flushPromises()
     const dialog = new DOMWrapper(document.querySelector<HTMLElement>('[role="dialog"]')!)
-    expect((dialog.get('select[name="TvFranchise"]').element as HTMLSelectElement).value).toBe('7')
-    await dialog.get('select[name="TvFranchise"]').setValue('')
+    expect((dialog.get('input[name="TvFranchise"]').element as HTMLInputElement).value).toBe(
+      'Stargate',
+    )
+    await typeFranchise(dialog, '')
     await dialog.get('form').trigger('submit')
     await vi.waitFor(() => expect(wrapper!.emitted('saved')).toHaveLength(1))
-    const body = JSON.parse(request.mock.calls[0]![1].body)
+    const update = request.mock.calls.find(([url]) => url === '/api/collection/42')!
+    const body = JSON.parse(update[1]!.body as string)
     expect(body.TvFranchise).toEqual({})
     expect(body.MediaType).toBe(2)
-    expect(request.mock.calls[0]![1].method).toBe('PUT')
+    expect(update[1]!.method).toBe('PUT')
   })
 
   it('includes an existing franchise in TMDB TV imports', async () => {
@@ -190,7 +266,7 @@ describe('TV franchise selection', () => {
     await flushPromises()
     await dialog.get('.tv-franchise-field').trigger('focusin')
     await flushPromises()
-    await dialog.get('select[name="TvFranchise"]').setValue('7')
+    await typeFranchise(dialog, 'Stargate')
     await dialog.get('.tmdb-import-form').trigger('submit')
     await vi.waitFor(() =>
       expect(request.mock.calls.some((call) => call[0] === '/api/tmdb/import')).toBe(true),

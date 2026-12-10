@@ -130,6 +130,7 @@ describe('Browser-only demo collection', () => {
 
   it('creates, reuses, links and removes manual franchises without contacting a server', async () => {
     const browser = storage()
+    browser.setItem(demoStorageKey, JSON.stringify({ collection: [], history: [] }))
     const api = createDemoApi(browser)
     const first = await (
       await save(api, { ...movie(), ManualGroups: [{ name: ' Demo   franchise ' }] })
@@ -189,7 +190,9 @@ describe('Browser-only demo collection', () => {
     await save(api, { Name: first.name, MediaType: 2, MediaFormat: 1, TvFranchise: {} }, first.id)
     expect((await list(api)).find((item) => item.id === first.id)?.tvFranchise).toBeNull()
     api.reset()
-    expect(await (await api.request('/api/tv-franchises')).json()).toEqual([])
+    expect(await (await api.request('/api/tv-franchises')).json()).toEqual(
+      await (await createDemoApi().request('/api/tv-franchises')).json(),
+    )
     expect(await list(api)).toHaveLength(seed.length)
   })
 
@@ -295,7 +298,7 @@ describe('Browser-only demo collection', () => {
     const initial = await (await api.request('/api/version-history')).json()
     const added = await api.request('/api/version-history', {
       method: 'POST',
-      body: JSON.stringify({ versionNumber: 'demo-test', description: 'Local only' }),
+      body: JSON.stringify({ versionNumber: '999.0.0', description: 'Local only' }),
     })
     expect(added.status).toBe(201)
     expect(await (await createDemoApi(storage()).request('/api/version-history')).json()).toEqual(

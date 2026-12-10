@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
+import { useItemDescriptionLanguage } from '../../composables/useItemDescriptionLanguage'
 import { mount } from '@vue/test-utils'
 import { createI18n } from 'vue-i18n'
 import { nextTick } from 'vue'
@@ -19,7 +20,27 @@ const metadata: CollectionSourceMetadata = {
   fetchedAt: null,
 }
 
+afterEach(() => {
+  useItemDescriptionLanguage().value = 'auto'
+})
 describe('Source details overview', () => {
+  it('updates translated descriptions independently of the interface language', async () => {
+    const preference = useItemDescriptionLanguage()
+    const i18n = createI18n({ legacy: false, locale: 'fi', messages: { fi, en } })
+    const wrapper = mount(CollectionSourceDetails, {
+      props: { metadata, mediaType: 1 },
+      global: { plugins: [i18n] },
+    })
+    preference.value = 'en'
+    await nextTick()
+    expect(wrapper.get('.source-details-overview').text()).toBe('English overview')
+    expect(i18n.global.locale.value).toBe('fi')
+    preference.value = 'fi'
+    i18n.global.locale.value = 'en'
+    await nextTick()
+    expect(wrapper.get('.source-details-overview').text()).toBe('Suomenkielinen yhteenveto')
+    wrapper.unmount()
+  })
   it('shows the generic English message if only a Finnish description exists', () => {
     const wrapper = mount(CollectionSourceDetails, {
       props: {

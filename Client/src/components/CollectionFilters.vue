@@ -3,12 +3,14 @@ import SelectControl from './SelectControl.vue'
 import { useI18n } from 'vue-i18n'
 import { ref, useId } from 'vue'
 import type { CollectionFilters } from '../composables/useCollectionFilters'
+import type { ClassificationOption, ClassificationKind } from '../models/classifications'
 import ToolbarTooltip from './ToolbarTooltip.vue'
-import { catalogGroupKey, type CatalogGroup } from '../models/catalogGroups'
+import { catalogGroupKey, manualGroupTextKey, type CatalogGroup } from '../models/catalogGroups'
 import {
-  type CollectionPageSize,
   mediaCategories,
   mediaFormats,
+  musicFormats,
+  bookFormats,
   gamePlatforms,
   gameStores,
   boardGameFormats,
@@ -17,22 +19,43 @@ import {
 import '../style/collection-filters.css'
 
 const filters = defineModel<CollectionFilters>({ required: true })
-const pageSize = defineModel<CollectionPageSize>('pageSize', { required: true })
 withDefaults(
   defineProps<{
     allCategories: boolean
     mediaType: number | ''
     active: boolean
     groups?: CatalogGroup[]
+    baseGames?: ClassificationOption[]
+    artists?: ClassificationOption[]
+    classifications?: Record<ClassificationKind, ClassificationOption[]>
   }>(),
-  { groups: () => [] },
+  {
+    groups: () => [],
+    baseGames: () => [],
+    artists: () => [],
+    classifications: () => ({ genres: [], topics: [], mechanics: [] }),
+  },
 )
 const emit = defineEmits<{ reset: [] }>()
-const { t } = useI18n({ useScope: 'global' })
+const { t, locale } = useI18n({ useScope: 'global' })
+const ratingThresholds = Array.from({ length: 9 }, (_, index) => 1 + index / 2)
+function ratingLabel(rating: number) {
+  return t('ratings.minimum', {
+    rating: new Intl.NumberFormat(locale.value, { maximumFractionDigits: 1 }).format(rating),
+  })
+}
 const expanded = ref(false)
 const panelId = useId()
 function optionLabel(option: { value: number; label: string }) {
-  return option.value === otherOption ? t('common.other') : option.label
+  if (option.label.startsWith('books.')) return t(option.label)
+  return musicFormats.some(
+    (entry) =>
+      entry.value === option.value && entry.label === option.label && entry.value !== otherOption,
+  )
+    ? t(`music.formats.${option.value}`)
+    : option.value === otherOption
+      ? t('common.other')
+      : option.label
 }
 function showPanel(element: Element) {
   element.removeAttribute('inert')
@@ -87,8 +110,71 @@ function hidePanel(element: Element) {
       <div v-if="expanded" :id="panelId" class="collection-filters-panel">
         <div class="collection-filters-clip">
           <fieldset class="collection-filter-fields" :aria-label="t('collection.filters.title')">
+            <label v-if="baseGames.length && (mediaType === '' || mediaType === 4)">
+              <span>{{ t('tagFilters.baseGame') }}</span>
+              <SelectControl>
+                <select v-model="filters.baseGame" name="FilterBaseGame">
+                  <option value="">{{ t('collection.filters.all') }}</option>
+                  <option v-for="game in baseGames" :key="game.value" :value="game.value">
+                    {{ game.label }}
+                  </option>
+                </select>
+              </SelectControl>
+            </label>
+            <label v-if="(mediaType === '' || mediaType === 5) && artists.length">
+              <span>{{ t('music.artist') }}</span>
+              <SelectControl>
+                <select v-model="filters.artist" name="FilterArtist">
+                  <option value="">{{ t('collection.filters.all') }}</option>
+                  <option v-for="artist in artists" :key="artist.value" :value="artist.value">
+                    {{ artist.label }}
+                  </option>
+                </select>
+              </SelectControl>
+            </label>
+            <template v-for="kind in ['genres', 'topics', 'mechanics'] as const" :key="kind">
+              <label
+                v-if="mediaType === '' || (kind === 'genres' ? mediaType !== 4 : mediaType === 4)"
+              >
+                <span>{{ t(`classifications.${kind}`) }}</span>
+                <SelectControl>
+                  <select v-model="filters[kind]" :name="`Filter${kind}`">
+                    <option value="">{{ t('collection.filters.all') }}</option>
+                    <option
+                      v-for="option in classifications[kind]"
+                      :key="option.value"
+                      :value="option.value"
+                    >
+                      {{ option.label }}
+                    </option>
+                    <option value="unknown">{{ t('sourceMetadata.unknown') }}</option>
+                  </select>
+                </SelectControl>
+              </label>
+            </template>
+            <label>
+              <span>{{ t('ratings.own') }}</span>
+              <SelectControl>
+                <select v-model="filters.userRating" name="FilterUserRating">
+                  <option value="">{{ t('collection.filters.all') }}</option>
+                  <option value="unrated">{{ t('ratings.noOwn') }}</option>
+                  <option v-for="rating in ratingThresholds" :key="rating" :value="rating">
+                    {{ ratingLabel(rating) }}
+                  </option>
+                </select>
+              </SelectControl>
+            </label>
+            <label>
+              <span>{{ t('loans.filter') }}</span>
+              <SelectControl>
+                <select v-model="filters.loanStatus" name="FilterLoanStatus">
+                  <option value="">{{ t('collection.filters.all') }}</option>
+                  <option value="loaned">{{ t('loans.onlyLoaned') }}</option>
+                </select>
+              </SelectControl>
+            </label>
             <label v-if="groups.length">
-              <span>{{ t('catalogGroups.filter') }}</span>
+              <span>{{ t(manualGroupTextKey(mediaType, 'filter')) }}</span>
               <SelectControl>
                 <select v-model="filters.group" name="FilterGroup">
                   <option value="">{{ t('collection.filters.all') }}</option>
@@ -101,7 +187,7 @@ function hidePanel(element: Element) {
                       group.source === 'TV'
                         ? t('sidebar.tvSeries')
                         : group.source === 'LOCAL'
-                          ? t('manualFranchises.local')
+                          ? t(manualGroupTextKey(mediaType, 'local'))
                           : group.source
                     }})
                   </option>
@@ -119,13 +205,23 @@ function hidePanel(element: Element) {
                 </select>
               </SelectControl>
             </label>
-            <template v-if="mediaType === 1 || mediaType === 2">
+            <template
+              v-if="mediaType === 1 || mediaType === 2 || mediaType === 5 || mediaType === 6"
+            >
               <label>
                 <span>{{ t('itemForm.mediaFormat') }}</span>
                 <SelectControl>
                   <select v-model="filters.format" name="FilterFormat">
                     <option value="">{{ t('collection.filters.all') }}</option>
-                    <option v-for="entry in mediaFormats" :key="entry.value" :value="entry.value">
+                    <option
+                      v-for="entry in mediaType === 6
+                        ? bookFormats
+                        : mediaType === 5
+                          ? musicFormats
+                          : mediaFormats"
+                      :key="entry.value"
+                      :value="entry.value"
+                    >
                       {{ optionLabel(entry) }}
                     </option>
                     <option value="unknown">{{ t('sourceMetadata.unknown') }}</option>
@@ -221,17 +317,6 @@ function hidePanel(element: Element) {
                 </SelectControl>
               </label>
             </template>
-            <label>
-              <span>{{ t('collection.pagination.pageSize') }}</span>
-              <SelectControl>
-                <select v-model="pageSize" name="PageSize">
-                  <option :value="10">10</option>
-                  <option :value="20">20</option>
-                  <option :value="30">30</option>
-                  <option value="all">{{ t('collection.filters.all') }}</option>
-                </select>
-              </SelectControl>
-            </label>
             <p v-if="allCategories && mediaType === ''" class="collection-filter-hint">
               {{ t('collection.filters.categoryHint') }}
             </p>

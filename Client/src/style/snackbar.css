@@ -45,6 +45,16 @@
   color: #1e3a8a;
   border-color: #2563eb;
 }
+.snackbar--warning {
+  background: #fef3c7;
+  color: #713f12;
+  border-color: #ca8a04;
+}
+:root:is([data-theme='dark'], [data-theme='black']) .snackbar--warning {
+  background: #422f0b;
+  color: #fef08a;
+  border-color: #facc15;
+}
 
 :root:is([data-theme='dark'], [data-theme='black']) .snackbar--success {
   background: #143526;
@@ -169,6 +179,13 @@
 
 .snackbar-stack-move {
   transition: transform 300ms ease-out;
+}
+
+/* The inner card has already finished leaving. Remove its empty slot from
+   layout before TransitionGroup measures the remaining slots for their move. */
+.snackbar-stack-leave-active {
+  position: absolute;
+  pointer-events: none;
 }
 
 .snackbar-leave-active {

@@ -1,7 +1,13 @@
 <script setup lang="ts">
 import { apiRequest } from '../demo/transport'
 import { Dialog } from '@ark-ui/vue/dialog'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
+import { useVersionHistoryRefresh } from '../composables/useVersionHistoryRefresh'
+import {
+  compareVersionNumbers,
+  validVersionNumber,
+  suggestNextVersion,
+} from '../models/versionNumbers'
 import { useI18n } from 'vue-i18n'
 import ToolbarTooltip from './ToolbarTooltip.vue'
 import ToolbarIcon from './ToolbarIcon.vue'
@@ -28,6 +34,7 @@ const loadError = ref(false)
 const saving = ref(false)
 const error = ref('')
 const versionNumber = ref('')
+const versionEdited = ref(false)
 const description = ref('')
 const editingId = ref<number | null>(null)
 const editingVersion = ref('')
@@ -35,10 +42,24 @@ const deleteDialogOpen = ref(false)
 const versionInput = ref<HTMLInputElement | null>(null)
 const transitioning = ref(false)
 const trigger = ref<{ $el: HTMLButtonElement } | null>(null)
+const validationId = useId()
+const versionValidation = computed(() => {
+  if (editingId.value !== null || !versionNumber.value.trim()) return ''
+  if (!validVersionNumber(versionNumber.value)) return 'versionHistory.invalidNumber'
+  const versions = entries.value.map((entry) => entry.versionNumber).filter(validVersionNumber)
+  if (versions.some((version) => compareVersionNumbers(versionNumber.value, version) === 0))
+    return 'versionHistory.duplicate'
+  if (versions.some((version) => compareVersionNumbers(versionNumber.value, version) < 0))
+    return 'versionHistory.notNewer'
+  return ''
+})
 const canSave = computed(
   () =>
     !!versionNumber.value.trim() &&
     !!description.value.trim() &&
+    !versionValidation.value &&
+    !loading.value &&
+    !loadError.value &&
     !saving.value &&
     !deleteDialogOpen.value,
 )
@@ -46,6 +67,11 @@ let activeLoad: AbortController | undefined
 let disposed = false
 let savedVersion: string | undefined
 let savedAction = 'versionHistory.saved'
+
+function applySuggestion() {
+  if (editingId.value === null && !versionEdited.value)
+    versionNumber.value = suggestNextVersion(entries.value.map((entry) => entry.versionNumber))
+}
 
 async function load() {
   activeLoad?.abort()
@@ -64,7 +90,10 @@ async function load() {
       )
     )
       throw new Error('Invalid version history')
-    if (!request.signal.aborted) entries.value = result
+    if (!request.signal.aborted) {
+      entries.value = result
+      applySuggestion()
+    }
   } catch {
     if (!request.signal.aborted) loadError.value = true
   } finally {
@@ -72,6 +101,7 @@ async function load() {
   }
 }
 onMounted(load)
+watch(useVersionHistoryRefresh().revision, load)
 onBeforeUnmount(() => {
   disposed = true
   activeLoad?.abort()
@@ -80,7 +110,8 @@ onBeforeUnmount(() => {
 function resetEditor() {
   editingId.value = null
   editingVersion.value = ''
-  versionNumber.value = ''
+  versionEdited.value = false
+  applySuggestion()
   description.value = ''
   dismissMessage(error.value)
   error.value = ''
@@ -104,6 +135,7 @@ function entryDeleted(id: number) {
   loading.value = false
   entries.value = entries.value.filter((entry) => entry.id !== id)
   if (editingId.value === id) resetEditor()
+  else applySuggestion()
   nextTick(() => versionInput.value?.focus({ preventScroll: true }))
 }
 function finishClose() {
@@ -142,14 +174,19 @@ async function save() {
     )
     if (disposed) return
     if (!response.ok) {
+      const problem = await response.json().catch(() => ({}))
       error.value =
-        response.status === 409
-          ? 'versionHistory.duplicate'
-          : response.status === 400
-            ? 'versionHistory.validationError'
-            : response.status === 404
-              ? 'versionHistory.notFound'
-              : 'versionHistory.saveError'
+        problem.code === 'version_not_newer'
+          ? 'versionHistory.notNewer'
+          : problem.code === 'version_invalid'
+            ? 'versionHistory.invalidNumber'
+            : response.status === 409
+              ? 'versionHistory.duplicate'
+              : response.status === 400
+                ? 'versionHistory.validationError'
+                : response.status === 404
+                  ? 'versionHistory.notFound'
+                  : 'versionHistory.saveError'
       show(error.value, 'error')
       return
     }
@@ -240,11 +277,14 @@ async function save() {
                     <input
                       ref="versionInput"
                       v-model="versionNumber"
+                      @input="versionEdited = true"
                       type="text"
                       name="VersionNumber"
                       required
                       maxlength="64"
                       autocomplete="off"
+                      :aria-invalid="versionValidation ? 'true' : undefined"
+                      :aria-describedby="versionValidation ? validationId : undefined"
                     />
                   </label>
                   <label class="item-form-field">
@@ -259,7 +299,14 @@ async function save() {
                     ></textarea>
                   </label>
                 </fieldset>
-                <p v-if="error" class="item-form-error" role="alert">{{ t(error) }}</p>
+                <p
+                  v-if="versionValidation || error"
+                  :id="validationId"
+                  class="item-form-error"
+                  role="alert"
+                >
+                  {{ t(versionValidation || error) }}
+                </p>
                 <section
                   class="version-history-section"
                   :aria-label="t('versionHistory.history')"

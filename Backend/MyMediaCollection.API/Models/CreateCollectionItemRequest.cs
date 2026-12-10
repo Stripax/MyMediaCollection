@@ -4,6 +4,13 @@ namespace MyMediaCollection.API.Models;
 
 public sealed class CreateCollectionItemRequest : IValidatableObject
 {
+    public MusicMetadata? Music { get; init; }
+    public BookMetadata? Book { get; init; }
+    [Range(1, long.MaxValue)]
+    public long? WishlistId { get; init; }
+    [Range(1,5)]
+    public double? UserRating { get; init; }
+    public bool? ClearUserRating { get; init; }
     [MaxLength(20)]
     public IReadOnlyList<ManualCatalogGroupSelection>? ManualGroups { get; init; }
     public TvFranchiseSelection? TvFranchise { get; init; }
@@ -45,8 +52,18 @@ public sealed class CreateCollectionItemRequest : IValidatableObject
 
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
-        if (ManualGroups is { Count: > 0 } && MediaType is not (MediaType.Movie or MediaType.VideoGame))
-            yield return new ValidationResult("Manual franchises are available for movies and video games.", [nameof(ManualGroups)]);
+        if (MediaType != MediaType.Book && Book is not null) yield return new ValidationResult("Book details require the books category.");
+        if (Book is not null && (Book.Authors is null || Book.Isbn is null || Book.Genres is null || Book.Authors.Concat(Book.Isbn).Concat(Book.Genres).Any(value => string.IsNullOrWhiteSpace(value) || value.Length>500))) yield return new ValidationResult("Enter valid book details.");
+        if (MediaType != MediaType.Music && Music is not null)
+            yield return new ValidationResult("Music details require the music category.", [nameof(Music)]);
+        if (Music?.Genres?.Any(genre => string.IsNullOrWhiteSpace(genre) || genre.Length > 200) == true || Music?.Tracklist?.Any(track => track is null || string.IsNullOrWhiteSpace(track.Title)) == true)
+            yield return new ValidationResult("Enter valid music genres and tracks.", [nameof(Music)]);
+        if (UserRating is double rating && (!double.IsFinite(rating) || rating * 2 != Math.Truncate(rating * 2)))
+            yield return new ValidationResult("Choose a rating from 1 to 5 in half-star steps.", [nameof(UserRating)]);
+        if (UserRating.HasValue && ClearUserRating == true)
+            yield return new ValidationResult("Choose a rating or clear it.", [nameof(UserRating)]);
+        if (ManualGroups is { Count: > 0 } && MediaType is not (MediaType.Movie or MediaType.VideoGame or MediaType.Book))
+            yield return new ValidationResult("Manual series are available for movies, video games and books.", [nameof(ManualGroups)]);
         if (TvFranchise is not null && MediaType != MediaType.TvSeries)
             yield return new ValidationResult("TV franchises are only available for TV series.", [nameof(TvFranchise)]);
         if (CoverTmdbId.HasValue && (MediaType is not (MediaType.Movie or MediaType.TvSeries) || IsCollection == false || CollectionContents is null))
@@ -91,6 +108,16 @@ public sealed class CreateCollectionItemRequest : IValidatableObject
             if (MediaFormat is not null)
                 yield return new ValidationResult("Video games use Platform instead of MediaFormat.", [nameof(MediaFormat)]);
         }
+        else if (MediaType == MediaType.Book)
+        {
+            if (MediaFormat is not (Models.MediaFormat.Hardcover or Models.MediaFormat.Paperback or Models.MediaFormat.Ebook or Models.MediaFormat.Audiobook or Models.MediaFormat.Other) || Platform is not null)
+                yield return new ValidationResult("Select a book format.");
+        }
+        else if (MediaType == MediaType.Music)
+        {
+            if (MediaFormat is not (Models.MediaFormat.Cd or Models.MediaFormat.Vinyl or Models.MediaFormat.Cassette or Models.MediaFormat.Digital or Models.MediaFormat.Other) || Platform is not null)
+                yield return new ValidationResult("Select a music format.", [nameof(MediaFormat)]);
+        }
         else if (MediaType == MediaType.BoardGame)
         {
             if (MediaFormat is not (Models.MediaFormat.BoardGame or Models.MediaFormat.CardGame or Models.MediaFormat.Other))
@@ -100,7 +127,7 @@ public sealed class CreateCollectionItemRequest : IValidatableObject
         }
         else
         {
-            if (MediaFormat is not (Models.MediaFormat.Dvd or Models.MediaFormat.BluRay or Models.MediaFormat.UltraHdBluRay or Models.MediaFormat.Other))
+            if (MediaFormat is not (Models.MediaFormat.Dvd or Models.MediaFormat.BluRay or Models.MediaFormat.ThreeDBluRay or Models.MediaFormat.UltraHdBluRay or Models.MediaFormat.Other))
                 yield return new ValidationResult("Select a disc format or Other for a movie or TV series.", [nameof(MediaFormat)]);
             if (Platform is not null)
                 yield return new ValidationResult("Platform is only available for video games.", [nameof(Platform)]);

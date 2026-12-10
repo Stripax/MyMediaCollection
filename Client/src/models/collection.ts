@@ -1,8 +1,12 @@
+import type { ClassifiedMetadata } from './classifications'
+
 export const mediaCategories = [
   { id: 'movies', value: 1, label: 'sidebar.movies' },
   { id: 'tvSeries', value: 2, label: 'sidebar.tvSeries' },
   { id: 'videoGames', value: 3, label: 'sidebar.videoGames' },
   { id: 'boardGames', value: 4, label: 'sidebar.boardGames' },
+  { id: 'music', value: 5, label: 'sidebar.music' },
+  { id: 'books', value: 6, label: 'sidebar.books' },
 ] as const
 
 export const otherOption = 99
@@ -10,11 +14,28 @@ export const otherOption = 99
 export const mediaFormats = [
   { value: 1, label: 'DVD' },
   { value: 2, label: 'Blu-ray' },
+  { value: 6, label: '3D Blu-ray' },
   { value: 3, label: '4K UHD Blu-ray' },
   { value: otherOption, label: 'Other' },
 ] as const
 
-export type CollectionPageSize = 10 | 20 | 30 | 'all'
+export const bookFormats = [
+  { value: 11, label: 'books.formats.11' },
+  { value: 12, label: 'books.formats.12' },
+  { value: 13, label: 'books.formats.13' },
+  { value: 14, label: 'books.formats.14' },
+  { value: 99, label: 'common.other' },
+] as const
+
+export const musicFormats = [
+  { value: 7, label: 'CD' },
+  { value: 8, label: 'Vinyl' },
+  { value: 9, label: 'Cassette' },
+  { value: 10, label: 'Digital' },
+  { value: otherOption, label: 'Other' },
+] as const
+
+export type CollectionPageSize = 10 | 20 | 30 | 50 | 'all'
 
 export type CollectionCategory = 'all' | (typeof mediaCategories)[number]['id']
 
@@ -100,7 +121,8 @@ export interface TmdbSeason {
   episodeCount: number | null
 }
 
-export interface CollectionSourceMetadata {
+export interface CollectionSourceMetadata extends ClassifiedMetadata {
+  ratings?: import('./ratings').SourceRating | null
   groups?: import('./catalogGroups').CatalogGroup[] | null
   source: 'TMDB' | 'IGDB' | 'BGG'
   sourceUrl?: string | null
@@ -155,6 +177,10 @@ export function versionFormats(version: CollectionVersion): (number | null)[] {
 }
 
 export interface CollectionItem {
+  loans?: import('./loans').LoanEntry[] | null
+  book?: import('./books').BookMetadata | null
+  music?: import('./music').MusicMetadata | null
+  userRating?: number | null
   manualGroups?: import('./catalogGroups').CatalogGroup[] | null
   tvFranchise?: import('./catalogGroups').CatalogGroup | null
   versions?: CollectionVersion[]

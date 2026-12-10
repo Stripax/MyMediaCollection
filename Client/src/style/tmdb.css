@@ -29,6 +29,28 @@
   margin-top: 0.75rem;
   padding-top: 0.75rem;
 }
+
+/* A movie box needs room to keep searching while inspecting its members.
+   Share the space left by the title, actions and attribution equally. */
+.catalog-dialog-selected.catalog-dialog-collection {
+  height: calc(100dvh - 2rem);
+}
+.catalog-dialog-collection > .item-dialog-title {
+  margin-bottom: 1rem;
+}
+.catalog-dialog-collection > .catalog-search-panel,
+.catalog-dialog-collection > .tmdb-import-form {
+  flex: 1 1 0;
+  min-height: 0;
+  max-height: none;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.catalog-dialog-collection > .tmdb-import-form {
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border);
+}
 .catalog-cover-tooltip {
   flex: 0 0 92px;
   width: 92px;
@@ -63,6 +85,31 @@
 .tmdb-result:hover {
   background: var(--page-background);
   border-color: var(--accent);
+}
+.catalog-presence-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin-top: 0.5rem;
+}
+.catalog-presence-badges:empty {
+  display: none;
+}
+.catalog-presence-badge {
+  display: inline-flex;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  padding: 0.15rem 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.4;
+  background: transparent;
+}
+.catalog-presence-wished {
+  color: var(--theme-tag-blue);
+}
+.catalog-presence-owned {
+  color: var(--theme-tag-green);
 }
 
 .tmdb-result[data-selected='true'] {

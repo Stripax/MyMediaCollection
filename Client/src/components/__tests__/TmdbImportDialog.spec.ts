@@ -5,6 +5,7 @@ import TmdbImportDialog from '../TmdbImportDialog.vue'
 import CollectionTable from '../CollectionTable.vue'
 import { useSnackbar } from '../../composables/useSnackbar'
 import { posterUrl } from '../../models/tmdb'
+import { useItemDescriptionLanguage } from '../../composables/useItemDescriptionLanguage'
 import en from '../../lang/en.json'
 import fi from '../../lang/fi.json'
 import type { CollectionCategory } from '../../models/collection'
@@ -41,12 +42,41 @@ async function open(category: CollectionCategory = 'all', locale = 'fi') {
 
 afterEach(() => {
   wrapper?.unmount()
+  useItemDescriptionLanguage().value = 'auto'
   document.body.innerHTML = ''
   useSnackbar().dismiss()
   vi.unstubAllGlobals()
 })
 
 describe('TMDB import', () => {
+  it('uses the independent description language while keeping the selected name', async () => {
+    useItemDescriptionLanguage().value = 'en'
+    const finnish = { ...movie, title: 'Suomenkielinen nimi', overview: 'Suomenkielinen kuvaus' }
+    const request = vi.fn(async (url: string) =>
+      url.includes('/search?')
+        ? json({ page: 1, totalPages: 1, results: [finnish] })
+        : json(
+            url.includes('language=en-US')
+              ? {
+                  ...movie,
+                  title: 'English name',
+                  overview: 'English description',
+                  language: 'en-US',
+                }
+              : finnish,
+          ),
+    )
+    vi.stubGlobal('fetch', request)
+    const dialog = await open('movies', 'fi')
+    await dialog.get('input[name="TmdbQuery"]').setValue('Movie')
+    await dialog.get('.tmdb-search-form').trigger('submit')
+    await flushPromises()
+    await dialog.get('.tmdb-result').trigger('click')
+    await flushPromises()
+    expect(dialog.get('.tmdb-selected').text()).toContain('English description')
+    expect(dialog.get('input[name="Name"]').element).toHaveProperty('value', 'Suomenkielinen nimi')
+    expect(dialog.get('.item-dialog-title').text()).toContain('Lisää')
+  })
   it.each(['fi', 'en'])(
     'shows a duplicate import message and preserves the selected item in %s',
     async (locale) => {
@@ -81,6 +111,50 @@ describe('TMDB import', () => {
         params: { name: 'Already owned' },
       })
       expect(wrapper!.emitted('saved')).toBeUndefined()
+    },
+  )
+
+  it.each([false, true])(
+    'scrolls to the result list only on the first collection selection (reduced motion: %s)',
+    async (reducedMotion) => {
+      vi.stubGlobal(
+        'matchMedia',
+        vi.fn().mockReturnValue({
+          matches: reducedMotion,
+          addEventListener: vi.fn(),
+          removeEventListener: vi.fn(),
+        }),
+      )
+      vi.stubGlobal(
+        'fetch',
+        vi
+          .fn()
+          .mockResolvedValue(
+            json({ page: 1, totalPages: 1, results: [movie, { ...movie, tmdbId: 604 }] }),
+          ),
+      )
+      const dialog = await open('movies')
+      await dialog.get('input[name="IsCollection"]').setValue(true)
+      await dialog.get('input[name="TmdbQuery"]').setValue('Matrix')
+      await dialog.get('.tmdb-search-form').trigger('submit')
+      await flushPromises()
+      const panel = dialog.get('.catalog-search-panel').element as HTMLElement
+      panel.scrollTop = 40
+      const scroll = vi.fn()
+      panel.scrollTo = scroll
+      vi.spyOn(panel, 'getBoundingClientRect').mockReturnValue({ top: 100 } as DOMRect)
+      vi.spyOn(dialog.get('.tmdb-results').element, 'getBoundingClientRect').mockReturnValue({
+        top: 460,
+      } as DOMRect)
+      await dialog.findAll('.tmdb-result')[0]!.trigger('click')
+      await flushPromises()
+      expect(scroll).toHaveBeenCalledExactlyOnceWith({
+        top: 400,
+        behavior: reducedMotion ? 'auto' : 'smooth',
+      })
+      await dialog.findAll('.tmdb-result')[1]!.trigger('click')
+      await flushPromises()
+      expect(scroll).toHaveBeenCalledTimes(1)
     },
   )
 

@@ -2,12 +2,14 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createI18n } from 'vue-i18n'
 import TmdbCollectionMovies from '../TmdbCollectionMovies.vue'
+import { useItemDescriptionLanguage } from '../../composables/useItemDescriptionLanguage'
 import fi from '../../lang/fi.json'
 import en from '../../lang/en.json'
 
 let wrapper: VueWrapper | undefined
 afterEach(() => {
   wrapper?.unmount()
+  useItemDescriptionLanguage().value = 'auto'
   vi.unstubAllGlobals()
 })
 const plugins = () => [createI18n({ legacy: false, locale: 'fi', messages: { fi, en } })]
@@ -43,7 +45,11 @@ it('previews missing movies with an English overview fallback and ignores fallba
   )
   await flushPromises()
   expect(wrapper.emitted('preview')?.slice(-1)[0]).toEqual([
-    { ...movies[0], overview: 'English overview' },
+    {
+      ...movies[0],
+      overview: 'English overview',
+      localizedOverviews: { fi: '', en: 'English overview' },
+    },
   ])
   await wrapper.get('[data-movie-id="9"] .catalog-group-preview-name').trigger('click')
   await wrapper.setProps({ previewedId: 9 })
@@ -53,6 +59,46 @@ it('previews missing movies with an English overview fallback and ignores fallba
   resolve[1]!(new Response(JSON.stringify({ ...movies[1], overview: 'Stale overview' })))
   await flushPromises()
   expect(wrapper.emitted('preview')).toHaveLength(count)
+})
+
+it('previews a missing movie in the selected description language without changing its name', async () => {
+  useItemDescriptionLanguage().value = 'en'
+  const movie = {
+    tmdbId: 8,
+    title: 'Suomenkielinen nimi',
+    originalTitle: 'English name',
+    overview: 'Suomenkielinen kuvaus',
+    language: 'fi-FI',
+    mediaType: 1,
+    posterPath: null,
+    releaseDate: null,
+  }
+  const request = vi.fn(
+    async (path: string) =>
+      new Response(
+        JSON.stringify(
+          path.includes('/collections/')
+            ? [movie]
+            : {
+                ...movie,
+                title: 'English name',
+                overview: 'English description',
+                language: 'en-US',
+              },
+        ),
+      ),
+  )
+  vi.stubGlobal('fetch', request)
+  wrapper = mount(TmdbCollectionMovies, {
+    props: { groupId: 99, items: [], previewedId: 8 },
+    global: { plugins: plugins() },
+  })
+  await flushPromises()
+  expect(wrapper.emitted('preview')?.slice(-1)[0]?.[0]).toMatchObject({
+    title: 'Suomenkielinen nimi',
+    overview: 'English description',
+  })
+  expect(request.mock.calls.some(([path]) => path.includes('language=en-US'))).toBe(true)
 })
 
 it('allows retry after failure and recognizes movies owned in a box', async () => {
@@ -85,7 +131,7 @@ it('allows retry after failure and recognizes movies owned in a box', async () =
   await wrapper.get('[role="alert"] button').trigger('click')
   await flushPromises()
   expect(wrapper.get('[data-movie-id="7"]').text()).toContain(fi.catalogGroups.owned)
-  await wrapper.get('[data-movie-id="7"] button').trigger('click')
+  await wrapper.get('[data-movie-id="7"] .catalog-group-preview-name').trigger('click')
   expect(wrapper.emitted('select-owned')).toEqual([[20]])
 })
 
