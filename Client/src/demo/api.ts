@@ -1,5 +1,7 @@
 import seedCollection from './collection.json'
 import seedHistory from './version-history.json'
+import seedWishlist from './wishlist.json'
+import seedLoans from './loans.json'
 import { emptyBook } from '../models/books'
 import { emptyMusic } from '../models/music'
 import { featureRequest, validFormat } from './features'
@@ -51,8 +53,8 @@ const initialState = (): State => ({
   history: clone(seedHistory),
   groups: [],
   undo: [],
-  wishlist: [],
-  loans: [],
+  wishlist: clone(seedWishlist) as unknown as WishlistEntry[],
+  loans: clone(seedLoans),
   historyUndo: [],
 })
 const json = (value: unknown, status = 200) => Response.json(value, { status })

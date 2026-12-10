@@ -431,8 +431,8 @@
     "searchUnavailable": "Searching for title information from online services is not implemented in the demo",
     "browserStorage": "Changes remain in this browser after refreshing the page. Other visitors will not see them. Restore the sample collection using the button below. If browser storage is unavailable, changes may not persist or saving may fail.",
     "reset": "Restore sample collection",
-    "resetConfirmation": "Restore the original sample collection and version history? Demo changes made in this browser will be removed.",
-    "resetDone": "Sample collection and version history restored.",
+    "resetConfirmation": "Restore the original sample collection, version history, wishlist and loan list? Demo changes made in this browser will be removed.",
+    "resetDone": "Sample collection, version history, wishlist and loan list restored.",
     "resetError": "Could not restore the demo. Check your browser storage settings."
   },
   "tmdb": {

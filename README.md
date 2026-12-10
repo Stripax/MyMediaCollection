@@ -23,9 +23,10 @@ npm run build
 npm run preview
 ```
 
-The demo bundles a snapshot of 80 collection items and 22 version history entries
+The demo bundles a snapshot of 80 collection items, 22 version history entries,
+3 test wishes and 2 active test loans
 from the development database (2026-12-10), covering all six media types.
-Collection notes, user identifiers, personal ratings, loan records and ownership timestamps are omitted
+Collection notes, user identifiers, personal ratings and ownership timestamps are omitted
 from the exported sample. Source descriptions, translated titles, box contents,
 formats, platforms, covers and TV season information remain available. Cover
 images and service logos load from their external providers; the demo is not
@@ -36,8 +37,10 @@ undoing item and version deletions, and creating/linking manual movie/game
 franchises, book series and TV franchises. Music and book editing, personal
 ratings, manual wishlist entries/transfers, loans/returns, version-history undo,
 filters, source scores/classifications, and display settings work locally.
-Wishlist and loans start empty; no personal entries are exported. These
-operations use the same browser-only store.
+Wishlist and loans start with explicitly approved development test data, including
+test borrower names and loan dates. These operations use the same browser-only store.
+Online-source wishes retain cached metadata for display; their online import
+remains unavailable in the demo.
 Provider-wide movie/game franchise catalogs require online services and are
 replaced with the demo notice; the visitor can still browse and group owned
 titles. The original sample remains unchanged until an explicit export.
@@ -53,8 +56,8 @@ localStorage. They survive refreshes and later visits in the same browser profil
 and origin. They never update the bundled JSON, another visitor's browser or the
 local SQLite database. People sharing the same browser profile also share its
 demo changes. The home page's **Restore sample collection** action confirms the
-reset and restores both the sample and version history, clears browser wishlist
-and loans, and preserves theme and
+reset and restores the sample collection, version history, test wishlist and
+active test loans, and preserves theme and
 language preferences. Clearing site data also resets the demo. Browser settings
 or storage quotas can prevent persistence; failed writes are reported as errors.
 
@@ -107,7 +110,9 @@ integrity-checked SQLite backup under ignored `artifacts/demo-export`, then read
 the repository DTOs directly from that snapshot. It starts no HTTP server and
 performs no provider searches or enrichment. The source database is not changed.
 It writes the sanitized sample to `src/demo/collection.json` and
-`src/demo/version-history.json` and exports no credentials. Review titles, source metadata
+`src/demo/version-history.json`, `src/demo/wishlist.json` and `src/demo/loans.json`
+and exports no credentials. Wishlist notes and loan borrowers/dates are approved
+test data. Review titles, source metadata, wish notes, borrower names
 and version history descriptions before committing because these JSON files
 will be publicly downloadable. No export runs during build or deployment.
 Existing visitors keep their browser changes until they restore the sample or

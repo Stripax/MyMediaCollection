@@ -1,0 +1,115 @@
+[
+  {
+    "id": 4,
+    "name": "No Law",
+    "mediaType": 3,
+    "mediaFormat": null,
+    "platform": 4,
+    "info": "",
+    "source": "igdb",
+    "metadata": {
+      "classifications": {
+        "genres": [
+          {
+            "id": 5,
+            "name": "Shooter"
+          },
+          {
+            "id": 12,
+            "name": "Role-playing (RPG)"
+          },
+          {
+            "id": 31,
+            "name": "Adventure"
+          }
+        ],
+        "topics": [],
+        "mechanics": []
+      },
+      "groups": [],
+      "igdbId": 381205,
+      "title": "No Law",
+      "overview": "Welcome to Port Desire, a city that doesn\u0027t belong to anyone, but where everyone wants a piece. You\u2019re Grey Harker, an ex-military attempting to live a quiet life after near fatal injuries in the field. All you want now is peace - but in a city of no laws, what you want isn\u2019t always what you get.",
+      "releaseDate": "2027-12-31",
+      "coverImageId": "cocrjj",
+      "sourceUrl": "https://www.igdb.com/games/no-law",
+      "platforms": ["Xbox Series X|S", "PC (Microsoft Windows)", "PlayStation 5"]
+    }
+  },
+  {
+    "id": 3,
+    "name": "The Expanse: Osiris Reborn",
+    "mediaType": 3,
+    "mediaFormat": null,
+    "platform": 4,
+    "info": "",
+    "source": "igdb",
+    "metadata": {
+      "classifications": {
+        "genres": [
+          {
+            "id": 5,
+            "name": "Shooter"
+          },
+          {
+            "id": 12,
+            "name": "Role-playing (RPG)"
+          },
+          {
+            "id": 31,
+            "name": "Adventure"
+          }
+        ],
+        "topics": [],
+        "mechanics": []
+      },
+      "groups": [
+        {
+          "source": "IGDB",
+          "id": 6782,
+          "name": "The Expanse"
+        }
+      ],
+      "igdbId": 347869,
+      "title": "The Expanse: Osiris Reborn",
+      "overview": "The Expanse: Osiris Reborn is a third-person Action RPG set in The Expanse universe. You\u2019re no hero \u2014 just a merc caught in the wrong place at the wrong time, trying to hold your crew together and keep the ship up and running. Your choices will shape your story.",
+      "releaseDate": "2027-06-30",
+      "coverImageId": "co9xoa",
+      "sourceUrl": "https://www.igdb.com/games/the-expanse-osiris-reborn",
+      "platforms": ["Xbox Series X|S", "PC (Microsoft Windows)", "PlayStation 5"]
+    }
+  },
+  {
+    "id": 2,
+    "name": "Exodus",
+    "mediaType": 3,
+    "mediaFormat": null,
+    "platform": 4,
+    "info": "",
+    "source": "igdb",
+    "metadata": {
+      "classifications": {
+        "genres": [
+          {
+            "id": 12,
+            "name": "Role-playing (RPG)"
+          },
+          {
+            "id": 31,
+            "name": "Adventure"
+          }
+        ],
+        "topics": [],
+        "mechanics": []
+      },
+      "groups": [],
+      "igdbId": 279621,
+      "title": "Exodus",
+      "overview": "Step forward into Exodus \u2014 a cinematic, single-player action RPG set in a new, far-future sci-fi universe. Rise from salvager to Traveler, discover new worlds ravaged by the effects of time, and search for the key to humanity\u2019s survival across the most dangerous reaches of space.",
+      "releaseDate": "2027-04-07",
+      "coverImageId": "coaott",
+      "sourceUrl": "https://www.igdb.com/games/exodus--5",
+      "platforms": ["Xbox Series X|S", "PC (Microsoft Windows)", "PlayStation 5"]
+    }
+  }
+]

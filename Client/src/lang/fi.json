@@ -431,8 +431,8 @@
     "searchUnavailable": "Nimikkeen tietojen haku verkkopalveluista ei ole toteutettu demossa",
     "browserStorage": "Muutokset säilyvät tässä selaimessa myös sivun päivityksen jälkeen. Ne eivät näy muille kävijöille. Voit palauttaa esimerkkikokoelman alla olevalla painikkeella. Jos selaintallennus ei ole käytettävissä, muutokset eivät välttämättä säily tai tallentaminen voi epäonnistua.",
     "reset": "Palauta esimerkkikokoelma",
-    "resetConfirmation": "Palautetaanko alkuperäinen esimerkkikokoelma ja versiohistoria? Tässä selaimessa tehdyt demomuutokset poistetaan.",
-    "resetDone": "Esimerkkikokoelma ja versiohistoria palautettiin.",
+    "resetConfirmation": "Palautetaanko alkuperäinen esimerkkikokoelma, versiohistoria, toivelista ja lainalista? Tässä selaimessa tehdyt demomuutokset poistetaan.",
+    "resetDone": "Esimerkkikokoelma, versiohistoria, toivelista ja lainalista palautettiin.",
     "resetError": "Palautus epäonnistui. Tarkista selaimen tallennustilan asetukset."
   },
   "tmdb": {

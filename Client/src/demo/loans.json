@@ -1,0 +1,16 @@
+[
+  {
+    "id": 3,
+    "collectionItemId": 4,
+    "versionId": 0,
+    "borrower": "Tero Testaaja",
+    "createdAt": "2026-12-10T11:53:11.864Z"
+  },
+  {
+    "id": 2,
+    "collectionItemId": 53,
+    "versionId": 0,
+    "borrower": "Liisa Hirvonen",
+    "createdAt": "2026-12-10T11:52:45.873Z"
+  }
+]

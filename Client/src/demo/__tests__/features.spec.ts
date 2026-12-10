@@ -3,6 +3,9 @@ import { createDemoApi, demoStorageKey } from '../api'
 import { emptyMusic } from '../../models/music'
 import { emptyBook } from '../../models/books'
 import seed from '../collection.json'
+import seedWishlist from '../wishlist.json'
+import seedLoans from '../loans.json'
+import seedHistory from '../version-history.json'
 import type { CollectionItem } from '../../models/collection'
 
 function setup() {
@@ -118,7 +121,7 @@ describe('Updated demo features', () => {
     }
     const added = await (await request(api, '/api/wishlist', wish)).json()
     expect((await request(api, '/api/wishlist', wish)).status).toBe(409)
-    expect(await (await createDemoApi().request('/api/wishlist')).json()).toEqual([])
+    expect(await (await createDemoApi().request('/api/wishlist')).json()).toEqual(seedWishlist)
     expect(await (await createDemoApi(storage).request('/api/wishlist')).json()).toHaveLength(1)
     const saved = await request(api, '/api/collection', {
       Name: wish.name,
@@ -245,9 +248,45 @@ describe('Updated demo features', () => {
         platform: null,
       })
       api.reset()
-      expect(await (await api.request('/api/loans')).json()).toEqual([])
-      expect(await (await api.request('/api/wishlist')).json()).toEqual([])
+      expect(await (await api.request('/api/loans')).json()).toEqual(seedLoans)
+      expect(await (await api.request('/api/wishlist')).json()).toEqual(seedWishlist)
       expect(await collection(api)).toHaveLength(seed.length)
+      expect(network).not.toHaveBeenCalled()
+    } finally {
+      network.mockRestore()
+    }
+  })
+
+  it('loads development test lists, protects borrowed items and restores all seeds independently', async () => {
+    const network = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('Network forbidden'))
+    try {
+      const { storage } = setup()
+      const a = createDemoApi(storage)
+      a.reset()
+      const b = createDemoApi()
+      expect(seedWishlist.length).toBeGreaterThan(0)
+      expect(seedLoans.length).toBeGreaterThan(0)
+      expect(await (await a.request('/api/version-history')).json()).toEqual(seedHistory)
+      expect(await (await a.request('/api/wishlist')).json()).toEqual(seedWishlist)
+      const items = await collection(a)
+      for (const loan of seedLoans) {
+        const item = items.find((item) => item.id === loan.collectionItemId)!
+        expect(item.loans).toContainEqual(loan)
+        expect(item.versions?.some((version) => version.id === loan.versionId)).toBe(true)
+        expect((await a.request(`/api/collection/${item.id}`, { method: 'DELETE' })).status).toBe(
+          409,
+        )
+        expect((await request(a, `/api/loans/${loan.id}/return`, {})).status).toBe(204)
+      }
+      await a.request(`/api/wishlist/${seedWishlist[0]!.id}`, { method: 'DELETE' })
+      await a.request(`/api/version-history/${seedHistory[0]!.id}`, { method: 'DELETE' })
+      expect(await (await createDemoApi(storage).request('/api/loans')).json()).toEqual([])
+      expect(await (await b.request('/api/loans')).json()).toEqual(seedLoans)
+      expect(await (await b.request('/api/wishlist')).json()).toEqual(seedWishlist)
+      a.reset()
+      expect(await (await a.request('/api/loans')).json()).toEqual(seedLoans)
+      expect(await (await a.request('/api/wishlist')).json()).toEqual(seedWishlist)
+      expect(await (await a.request('/api/version-history')).json()).toEqual(seedHistory)
       expect(network).not.toHaveBeenCalled()
     } finally {
       network.mockRestore()
