@@ -251,6 +251,18 @@ it.each([false, true])(
       'https://books.google.com/books?id=book-A',
     )
     await dialog.get('select[name="MediaFormat"]').setValue('12')
+    expect(dialog.find('input[name="BookSeries"]').exists()).toBe(!wishlist)
+    if (!wishlist) {
+      await dialog.get('input[name="BookSeriesNumber"]').setValue('3')
+      ;(dialog.get('input[name="BookSeries"]').element as HTMLInputElement).focus()
+      await flushPromises()
+      await dialog.get('input[name="BookSeries"]').setValue('Imported series')
+      await vi.waitFor(() => expect(dialog.find('.manual-franchise-add').exists()).toBe(true))
+      await dialog.get('.manual-franchise-add').trigger('click')
+      await vi.waitFor(() =>
+        expect(dialog.get('.manual-franchise-selections').text()).toContain('Imported series'),
+      )
+    }
     await dialog.get('.cover-preview-trigger').trigger('click')
     await flushPromises()
     const viewer = new DOMWrapper(document.querySelector('.cover-viewer')!)
@@ -259,13 +271,9 @@ it.each([false, true])(
     await vi.waitFor(() => expect(document.querySelector('.cover-viewer')).toBeNull())
     expect(document.body.contains(dialog.element)).toBe(true)
     expect(dialog.get('select[name="MediaFormat"]').element).toHaveProperty('value', '12')
-    expect(dialog.find('input[name="BookSeries"]').exists()).toBe(!wishlist)
     if (!wishlist) {
-      await dialog.get('input[name="BookSeriesNumber"]').setValue('3')
-      ;(dialog.get('input[name="BookSeries"]').element as HTMLInputElement).focus()
-      await flushPromises()
-      await dialog.get('input[name="BookSeries"]').setValue('Imported series')
-      await flushPromises()
+      expect(dialog.get('.manual-franchise-selections').text()).toContain('Imported series')
+      expect(dialog.get('input[name="BookSeriesNumber"]').element).toHaveProperty('value', '3')
     }
     await dialog.get('.books-options').trigger('submit')
     await flushPromises()

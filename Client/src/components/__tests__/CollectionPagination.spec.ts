@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { mount, type VueWrapper } from '@vue/test-utils'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createI18n } from 'vue-i18n'
+import { defineComponent, h } from 'vue'
 import CollectionTable from '../CollectionTable.vue'
 import CollectionPagination from '../CollectionPagination.vue'
 import type { CollectionItem } from '../../models/collection'
 import fi from '../../lang/fi.json'
 import en from '../../lang/en.json'
-import { waitForTransition } from './helpers/transitions'
 
 const items: CollectionItem[] = Array.from({ length: 31 }, (_, index) => ({
   id: index + 1,
@@ -17,8 +17,14 @@ const items: CollectionItem[] = Array.from({ length: 31 }, (_, index) => ({
   info: null,
 }))
 let wrapper: VueWrapper | undefined
+const StaticRows = defineComponent({
+  setup(_, { slots }) {
+    return () => h('tbody', slots.default?.())
+  },
+})
 beforeEach(() => {
-  // Pagination waits for leave and enter transitions; avoid wall-clock timing in CI.
+  // Keep tooltip and control timers deterministic. Row animation is covered by
+  // CollectionRowAnimation.spec.ts, independently of pagination's larger tables.
   vi.useFakeTimers({
     toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame'],
   })
@@ -34,12 +40,8 @@ function ids() {
     .map((row) => Number(row.attributes('data-item-id')))
 }
 async function settle() {
-  await waitForTransition(() => {
-    expect(wrapper!.get('.collection-section').attributes('aria-busy')).toBe('false')
-    expect(
-      wrapper!.find('.collection-row-leave-active, .collection-row-enter-active').exists(),
-    ).toBe(false)
-  })
+  await flushPromises()
+  expect(wrapper!.get('.collection-section').attributes('aria-busy')).toBe('false')
 }
 async function setup(locale = 'fi') {
   wrapper = mount(CollectionTable, {
@@ -47,7 +49,14 @@ async function setup(locale = 'fi') {
     props: { items, category: 'all', loading: false, error: false },
     global: {
       plugins: [createI18n({ legacy: false, locale, messages: { fi, en } })],
-      stubs: { 'transition-group': false },
+      stubs: {
+        'transition-group': StaticRows,
+        // Row editors have their own integration tests. Creating dozens of
+        // closed Ark dialogs adds CI work unrelated to pagination assertions.
+        CollectionItemDialog: true,
+        DeleteCollectionItemDialog: true,
+        CollectionInfoDialog: true,
+      },
     },
   })
   await wrapper.get('.collection-filters-toggle').trigger('click')
