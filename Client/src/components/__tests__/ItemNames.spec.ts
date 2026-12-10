@@ -1,6 +1,12 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { loadItemNameLanguage, useItemNameLanguage } from '../../composables/useItemNameLanguage'
 import { displayItemName, searchableItemNames } from '../../models/itemNames'
 import type { CollectionItem } from '../../models/collection'
+
+afterEach(() => {
+  useItemNameLanguage().value = 'auto'
+  vi.unstubAllGlobals()
+})
 
 const movie: CollectionItem = {
   id: 1,
@@ -24,6 +30,36 @@ const movie: CollectionItem = {
 }
 
 describe('Collection item display names', () => {
+  it('uses an independent name language while preserving custom names and bilingual search', () => {
+    const preference = useItemNameLanguage()
+    preference.value = 'en'
+    expect(displayItemName(movie, 'fi')).toBe('Jaws')
+    preference.value = 'fi'
+    expect(displayItemName(movie, 'en')).toBe('Tappajahai')
+    expect(displayItemName({ ...movie, isNameCustom: true, name: 'My title' }, 'en')).toBe(
+      'My title',
+    )
+    expect(searchableItemNames(movie)).toContain('Jaws')
+    expect(searchableItemNames(movie)).toContain('Tappajahai')
+    preference.value = 'auto'
+    expect(displayItemName(movie, 'en')).toBe('Jaws')
+  })
+  it('loads the saved preference and ignores invalid values', () => {
+    const values = new Map<string, string>()
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => values.set(key, value),
+    })
+    useItemNameLanguage().value = 'fi'
+    expect(values.get('mmc-item-name-language')).toBe('fi')
+    useItemNameLanguage().value = 'auto'
+    values.set('mmc-item-name-language', 'en')
+    loadItemNameLanguage()
+    expect(displayItemName(movie, 'fi')).toBe('Jaws')
+    values.set('mmc-item-name-language', 'invalid')
+    loadItemNameLanguage()
+    expect(displayItemName(movie, 'fi')).toBe('Tappajahai')
+  })
   it('uses the selected language for TMDB movie and TV names', () => {
     for (const mediaType of [1, 2]) {
       expect(displayItemName({ ...movie, mediaType }, 'fi')).toBe('Tappajahai')

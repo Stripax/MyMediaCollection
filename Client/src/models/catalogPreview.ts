@@ -22,6 +22,7 @@ export function catalogPreviewItem(result: TmdbResult | IgdbResult): CollectionI
       title: result.title,
       originalTitle: movie ? result.originalTitle : null,
       overview: result.overview,
+      localizedOverviews: movie ? result.localizedOverviews : undefined,
       releaseDate: result.releaseDate,
       language: movie ? result.language : null,
       platforms: movie ? [] : result.platforms,

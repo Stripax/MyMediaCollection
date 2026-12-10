@@ -70,6 +70,15 @@ app does not silently bind to a different address or expose itself to the LAN.
 Open the toolbar's theme menu and choose **Settings** below the theme choices
 to set the default movie/TV format, video game platform, physical/digital copy
 type and board/card game format. Digital remains the initial copy-type default.
+Settings also offers an independent item name language: Finnish, English or
+Follow application language (the default). It changes saved translated TMDB
+titles immediately without changing the interface language or custom names;
+search still matches both languages. The choice is saved in browser storage.
+An independent description language setting offers the same three options and is
+also saved in browser storage. TMDB descriptions use the selected language in
+imports, editors and series previews, falling back to English if Finnish is
+missing. Provider metadata available in only one language is not automatically
+translated. Neither the interface language nor the item name preference changes.
 Changes are saved automatically in this browser and apply to new manual
 and online-search additions; existing items retain their stored values. IGDB
 imports use the preferred platform only when it is available for that game.

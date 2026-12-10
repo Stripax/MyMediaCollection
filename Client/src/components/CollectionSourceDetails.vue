@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import type { CollectionSourceMetadata } from '../models/collection'
 import SourceRatings from './SourceRatings.vue'
 import SourceClassifications from './SourceClassifications.vue'
+import { displayItemDescription } from '../models/itemDescriptions'
 
 const props = defineProps<{ metadata: CollectionSourceMetadata; mediaType: number }>()
 const { t, locale } = useI18n({ useScope: 'global' })
@@ -14,10 +15,7 @@ const releaseYear = computed(
 const overview = computed(() => {
   const metadata = props.metadata
   if (metadata.source !== 'TMDB' || !metadata.localizedOverviews) return metadata.overview
-  const language = locale.value === 'fi' ? 'fi' : 'en'
-  return (
-    metadata.localizedOverviews[language]?.trim() || metadata.localizedOverviews.en?.trim() || ''
-  )
+  return displayItemDescription(metadata, locale.value)
 })
 
 function formatDate(value: string, withTime = false) {

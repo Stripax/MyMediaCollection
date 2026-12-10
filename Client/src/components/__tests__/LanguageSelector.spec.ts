@@ -12,9 +12,9 @@ import englishFlag from '../../assets/flags/gb.svg'
 let wrapper: VueWrapper | undefined
 const originalTitle = document.title
 
-async function mountApp() {
+async function mountApp(path = '/') {
   const router = createAppRouter(createMemoryHistory())
-  await router.push('/')
+  await router.push(path)
   await router.isReady()
   wrapper = mount(App, {
     attachTo: document.body,
@@ -59,6 +59,74 @@ afterEach(() => {
 })
 
 describe('Language selector', () => {
+  it('changes and persists the item name language without changing the interface language', async () => {
+    localStorage.setItem('mmc-language', 'fi')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => ({
+        ok: true,
+        json: async () =>
+          url === '/api/collection'
+            ? [
+                {
+                  id: 1,
+                  name: 'Tappajahai',
+                  mediaType: 1,
+                  mediaFormat: 2,
+                  info: null,
+                  tmdbId: 578,
+                  isNameCustom: false,
+                  localizedTitles: { fi: 'Tappajahai', en: 'Jaws' },
+                },
+              ]
+            : [],
+      })),
+    )
+    let app = await mountApp('/collection/movies')
+    await flushPromises()
+    expect(app.get('.collection-name-button').text()).toBe('Tappajahai')
+    let settings = await openSettings(app)
+    const selector = () => settings.get('select[name="ItemNameLanguage"]')
+    expect(selector().element).toHaveProperty('value', 'auto')
+    await selector().setValue('en')
+    expect(app.get('.collection-name-button').text()).toBe('Jaws')
+    expect(document.documentElement.lang).toBe('fi')
+    expect(document.title).toBe(fi.title)
+    expect(localStorage.getItem('mmc-language')).toBe('fi')
+    expect(localStorage.getItem('mmc-item-name-language')).toBe('en')
+    expect(settings.get('select[name="ItemDescriptionLanguage"]').element).toHaveProperty(
+      'value',
+      'auto',
+    )
+    await settings.get('select[name="ItemDescriptionLanguage"]').setValue('fi')
+    expect(app.get('.collection-name-button').text()).toBe('Jaws')
+    expect(document.documentElement.lang).toBe('fi')
+    expect(localStorage.getItem('mmc-item-name-language')).toBe('en')
+    expect(localStorage.getItem('mmc-item-description-language')).toBe('fi')
+    app.unmount()
+    app = await mountApp('/collection/movies')
+    await flushPromises()
+    expect(app.get('.collection-name-button').text()).toBe('Jaws')
+    settings = await openSettings(app)
+    expect(selector().element).toHaveProperty('value', 'en')
+    expect(settings.get('select[name="ItemDescriptionLanguage"]').element).toHaveProperty(
+      'value',
+      'fi',
+    )
+    await settings.get('select[name="ItemDescriptionLanguage"]').setValue('en')
+    expect(selector().element).toHaveProperty('value', 'en')
+    expect(document.documentElement.lang).toBe('fi')
+    await selector().setValue('fi')
+    expect(app.get('.collection-name-button').text()).toBe('Tappajahai')
+    await selector().setValue('auto')
+    expect(app.get('.collection-name-button').text()).toBe('Tappajahai')
+    expect(document.documentElement.lang).toBe('fi')
+    expect(settings.get('select[name="ItemDescriptionLanguage"]').element).toHaveProperty(
+      'value',
+      'en',
+    )
+  })
+
   it.each([
     ['fi-FI', 'fi'],
     ['fi', 'fi'],

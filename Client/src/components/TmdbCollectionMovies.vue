@@ -6,6 +6,11 @@ import CollectionDragHandle from './CollectionDragHandle.vue'
 import { useCatalogGroupReorder } from '../composables/useCatalogGroupReorder'
 import type { CollectionItem } from '../models/collection'
 import { posterUrl, type TmdbResult } from '../models/tmdb'
+import { loadTmdbDescription } from '../models/itemDescriptions'
+import {
+  resolveItemDescriptionLanguage,
+  useItemDescriptionLanguage,
+} from '../composables/useItemDescriptionLanguage'
 
 const props = defineProps<{
   groupId: number
@@ -18,6 +23,7 @@ const emit = defineEmits<{
   preview: [movie: TmdbResult]
 }>()
 const { t, locale } = useI18n({ useScope: 'global' })
+const descriptionLanguage = useItemDescriptionLanguage()
 const movies = ref<TmdbResult[]>([])
 const {
   items: orderedMovies,
@@ -47,24 +53,21 @@ async function previewMovie(movie: TmdbResult) {
     emit('select-owned', ownedId)
     return
   }
-  emit('preview', movie)
-  if (movie.overview.trim() || locale.value === 'en') return
+  const preferred = resolveItemDescriptionLanguage(locale.value)
+  const originalLanguage = (movie.language ?? locale.value).startsWith('fi') ? 'fi' : 'en'
+  emit('preview', preferred === originalLanguage ? movie : { ...movie, overview: '' })
+  if ((movie.overview.trim() || locale.value === 'en') && preferred === originalLanguage) return
   const controller = new AbortController()
   previewRequest = controller
   previewRequestId = movie.tmdbId
   try {
-    const response = await fetch(
-      `/api/tmdb/details?tmdbId=${movie.tmdbId}&mediaType=1&language=en-US`,
-      { signal: controller.signal },
-    )
-    if (!response.ok) return
-    const english: TmdbResult = await response.json()
+    const translated = await loadTmdbDescription(movie, locale.value, controller.signal, 1)
     if (
       !controller.signal.aborted &&
       props.previewedId === movie.tmdbId &&
-      english.tmdbId === movie.tmdbId
+      translated.tmdbId === movie.tmdbId
     )
-      emit('preview', { ...movie, overview: english.overview })
+      emit('preview', translated)
   } catch {
     /* Missing secondary-language details must not prevent previewing. */
   }
@@ -110,6 +113,10 @@ async function load() {
   }
 }
 watch([() => props.groupId, locale], load, { immediate: true })
+watch(descriptionLanguage, () => {
+  const current = movies.value.find((movie) => movie.tmdbId === props.previewedId)
+  if (current) void previewMovie(current)
+})
 watch(
   () => props.previewedId,
   (id) => {

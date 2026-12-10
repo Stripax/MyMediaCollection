@@ -10,6 +10,7 @@ export interface TmdbResult extends ClassifiedMetadata {
   title: string
   originalTitle: string
   overview: string
+  localizedOverviews?: Partial<Record<'fi' | 'en', string>> | null
   releaseDate: string | null
   posterPath: string | null
   numberOfSeasons?: number | null

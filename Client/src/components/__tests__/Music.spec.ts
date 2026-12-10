@@ -142,7 +142,9 @@ it('finds music by artist and exposes its format, genre and safe source link', a
   await wrapper.get('input[type="search"]').setValue('The Artist')
   expect(wrapper.text()).toContain('The Album')
   expect(wrapper.text()).toContain('Rock')
-  expect(wrapper.get('.collection-ratings').text()).toContain('Discogs')
+  expect(wrapper.get('.collection-ratings .rating-service-logo').attributes('src')).toBe(
+    '/discogs.svg',
+  )
   expect(wrapper.get('.rating-source-stars').attributes('aria-label')).toContain('12')
   expect(wrapper.get('[data-media-format="8"]').text()).toBe(fi.music.formats['8'])
   expect(itemSourceUrl(item)).toBe('https://www.discogs.com/release/100')

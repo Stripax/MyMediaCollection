@@ -4,6 +4,8 @@ import { reactive, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { snackbarElements } from '../composables/useSnackbar'
 import { readCollectionDefaults, saveCollectionDefaults } from '../models/collectionDefaults'
+import { useItemNameLanguage } from '../composables/useItemNameLanguage'
+import { useItemDescriptionLanguage } from '../composables/useItemDescriptionLanguage'
 import {
   musicFormats,
   bookFormats,
@@ -29,6 +31,8 @@ const emit = defineEmits<{
 }>()
 const { t } = useI18n({ useScope: 'global' })
 const defaults = reactive(readCollectionDefaults())
+const nameLanguage = useItemNameLanguage()
+const descriptionLanguage = useItemDescriptionLanguage()
 watch(open, (value) => {
   if (value) Object.assign(defaults, readCollectionDefaults())
 })
@@ -62,8 +66,33 @@ function updateRain(field: keyof typeof props.rainSettings, event: Event) {
                 t('appSettings.savedAutomatically')
               }}</Dialog.Description>
               <section class="app-settings-section">
+                <h3>{{ t('appSettings.itemLanguages') }}</h3>
+                <label class="item-form-field">
+                  <span>{{ t('appSettings.nameLanguage') }}</span>
+                  <SelectControl>
+                    <select v-model="nameLanguage" name="ItemNameLanguage">
+                      <option value="auto">{{ t('appSettings.nameLanguageAuto') }}</option>
+                      <option value="fi">{{ t('appSettings.nameLanguageFinnish') }}</option>
+                      <option value="en">{{ t('appSettings.nameLanguageEnglish') }}</option>
+                    </select>
+                  </SelectControl>
+                </label>
+                <p class="app-settings-name-hint">{{ t('appSettings.nameLanguageHelp') }}</p>
+                <label class="item-form-field">
+                  <span>{{ t('appSettings.descriptionLanguage') }}</span>
+                  <SelectControl>
+                    <select v-model="descriptionLanguage" name="ItemDescriptionLanguage">
+                      <option value="auto">{{ t('appSettings.nameLanguageAuto') }}</option>
+                      <option value="fi">{{ t('appSettings.nameLanguageFinnish') }}</option>
+                      <option value="en">{{ t('appSettings.nameLanguageEnglish') }}</option>
+                    </select>
+                  </SelectControl>
+                </label>
+                <p class="app-settings-name-hint">{{ t('appSettings.descriptionLanguageHelp') }}</p>
+              </section>
+              <section class="app-settings-section">
                 <h3>{{ t('appSettings.additionDefaults') }}</h3>
-                <div class="item-form-fields">
+                <div class="item-form-fields app-settings-defaults">
                   <label class="item-form-field"
                     ><span>{{ t('appSettings.defaultMediaFormat') }}</span>
                     <SelectControl

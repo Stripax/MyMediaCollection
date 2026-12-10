@@ -48,6 +48,8 @@ import BggExpansionDetails from './BggExpansionDetails.vue'
 import CollectionDragHandle from './CollectionDragHandle.vue'
 import FadingCover from './FadingCover.vue'
 import CoverPreview from './CoverPreview.vue'
+import { displayItemDescription, loadTmdbDescription } from '../models/itemDescriptions'
+import { useItemDescriptionLanguage } from '../composables/useItemDescriptionLanguage'
 import { useCollectionReorder } from '../composables/useCollectionReorder'
 import { useAnimatedHeight } from '../composables/useAnimatedHeight'
 type CatalogResult = TmdbResult | IgdbResult | BggResult | MusicMetadata
@@ -130,6 +132,7 @@ const open = ref(false)
 const returnFocusTarget = ref<HTMLElement | null>(null)
 const mediaType = ref(1)
 const language = computed(() => (locale.value === 'fi' ? 'fi-FI' : 'en-US'))
+const descriptionLanguage = useItemDescriptionLanguage()
 const query = ref('')
 const results = ref<CatalogResult[]>([])
 const presenceWishes = ref<WishlistEntry[]>([])
@@ -159,6 +162,12 @@ const viewedResult = computed(() =>
 const viewedMemberId = computed(() =>
   viewedResult.value && 'tmdbId' in viewedResult.value ? viewedResult.value.tmdbId : null,
 )
+watch(descriptionLanguage, () => {
+  loadedMembers.clear()
+  const result = viewedResult.value
+  if (open.value && result && 'tmdbId' in result && !loadingDetails.value)
+    void loadDetails(result, isCollection.value)
+})
 const {
   list: collectionList,
   draggedIndex,
@@ -481,6 +490,7 @@ async function loadDetails(result: CatalogResult, asMember = false) {
         !props.memberPicker &&
         mediaType.value !== 2 &&
         result.overview.trim() &&
+        descriptionLanguage.value === 'auto' &&
         result.classifications !== null))
   )
     return
@@ -511,24 +521,8 @@ async function loadDetails(result: CatalogResult, asMember = false) {
       return
     }
     let details: TmdbResult | BggResult | MusicMetadata = await response.json()
-    if ('tmdbId' in details && !details.overview.trim() && language.value !== 'en-US') {
-      try {
-        const englishParameters = new URLSearchParams({
-          tmdbId: String(details.tmdbId),
-          mediaType: String(mediaType.value),
-          language: 'en-US',
-        })
-        const englishResponse = await fetch(`/api/tmdb/details?${englishParameters}`, {
-          signal: controller.signal,
-        })
-        if (englishResponse.ok) {
-          const english: TmdbResult = await englishResponse.json()
-          details = { ...details, overview: english.overview.trim() }
-        }
-      } catch {
-        // Missing secondary-language details must not prevent adding the item.
-      }
-    }
+    if ('tmdbId' in details)
+      details = await loadTmdbDescription(details, locale.value, controller.signal, mediaType.value)
     if (version === searchVersion && selected.value) {
       if (asMember && isCollection.value && 'tmdbId' in details) {
         const member = details
@@ -1106,7 +1100,11 @@ defineExpose({ openMovie, openGame, openWish })
                           v-if="'discogsId' in viewedResult"
                           :music="viewedResult as MusicMetadata"
                         />
-                        <p v-else>{{ viewedResult.overview?.trim() || ct('noOverview') }}</p>
+                        <p v-else>
+                          {{
+                            displayItemDescription(viewedResult, locale)?.trim() || ct('noOverview')
+                          }}
+                        </p>
                         <p v-if="'groups' in viewedResult && viewedResult.groups?.length">
                           {{ t(isIgdb ? 'catalogGroups.franchise' : 'catalogGroups.movieSeries') }}:
                           {{ viewedResult.groups.map((group) => group.name).join(', ') }}

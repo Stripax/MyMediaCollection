@@ -1,9 +1,19 @@
 .item-dialog.app-settings-dialog {
-  width: min(100%, 42rem);
-  max-width: 42rem;
+  width: min(100%, 64rem);
+  max-width: 64rem;
 }
 .app-settings-section {
   margin-block: 1.25rem;
+}
+.app-settings-name-hint {
+  line-height: 1.5;
+}
+@media (min-width: 900px) {
+  .app-settings-defaults {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
 }
 .app-settings-section h3 {
   margin: 0 0 1rem;
