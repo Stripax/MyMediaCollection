@@ -47,6 +47,7 @@ import { itemNoticeKey } from '../models/itemNotices'
 import BggExpansionDetails from './BggExpansionDetails.vue'
 import CollectionDragHandle from './CollectionDragHandle.vue'
 import FadingCover from './FadingCover.vue'
+import CoverPreview from './CoverPreview.vue'
 import { useCollectionReorder } from '../composables/useCollectionReorder'
 import { useAnimatedHeight } from '../composables/useAnimatedHeight'
 type CatalogResult = TmdbResult | IgdbResult | BggResult | MusicMetadata
@@ -1044,47 +1045,52 @@ defineExpose({ openMovie, openGame, openWish })
                   :class="{ 'item-dialog-body-with-details': !memberPicker }"
                 >
                   <div class="tmdb-selected">
-                    <ToolbarTooltip
+                    <CoverPreview
                       v-if="coverUrl(selected)"
-                      v-slot="{ describedby }"
-                      :text="
-                        t(
-                          `sourceMetadata.open${isDiscogs ? 'Discogs' : isBgg ? 'Bgg' : isIgdb ? 'Igdb' : 'Tmdb'}`,
-                        )
-                      "
-                      :disabled="!sourceUrl(selected)"
-                      class="cover-tooltip catalog-cover-tooltip"
+                      :src="coverUrl(selected)!"
+                      :name="viewedResult?.title ?? selected.title"
                     >
-                      <component
-                        :is="sourceUrl(selected) ? 'a' : 'span'"
-                        :href="sourceUrl(selected) ?? undefined"
-                        :target="sourceUrl(selected) ? '_blank' : undefined"
-                        :rel="sourceUrl(selected) ? 'noopener noreferrer' : undefined"
-                        :aria-describedby="describedby"
-                        :aria-label="
-                          sourceUrl(selected)
-                            ? t('sourceMetadata.openSource', {
-                                name: selected.title,
-                                source: isDiscogs
-                                  ? 'Discogs'
-                                  : isBgg
-                                    ? 'BGG'
-                                    : isIgdb
-                                      ? 'IGDB'
-                                      : 'TMDB',
-                              })
-                            : undefined
+                      <ToolbarTooltip
+                        v-slot="{ describedby }"
+                        :text="
+                          t(
+                            `sourceMetadata.open${isDiscogs ? 'Discogs' : isBgg ? 'Bgg' : isIgdb ? 'Igdb' : 'Tmdb'}`,
+                          )
                         "
-                        class="catalog-cover-link"
+                        :disabled="!sourceUrl(selected)"
+                        class="cover-tooltip catalog-cover-tooltip"
                       >
-                        <FadingCover
-                          :src="coverUrl(selected)!"
-                          :alt="selected.title"
-                          :width="92"
-                          :height="138"
-                        />
-                      </component>
-                    </ToolbarTooltip>
+                        <component
+                          :is="sourceUrl(selected) ? 'a' : 'span'"
+                          :href="sourceUrl(selected) ?? undefined"
+                          :target="sourceUrl(selected) ? '_blank' : undefined"
+                          :rel="sourceUrl(selected) ? 'noopener noreferrer' : undefined"
+                          :aria-describedby="describedby"
+                          :aria-label="
+                            sourceUrl(selected)
+                              ? t('sourceMetadata.openSource', {
+                                  name: selected.title,
+                                  source: isDiscogs
+                                    ? 'Discogs'
+                                    : isBgg
+                                      ? 'BGG'
+                                      : isIgdb
+                                        ? 'IGDB'
+                                        : 'TMDB',
+                                })
+                              : undefined
+                          "
+                          class="catalog-cover-link"
+                        >
+                          <FadingCover
+                            :src="coverUrl(selected)!"
+                            :alt="selected.title"
+                            :width="92"
+                            :height="138"
+                          />
+                        </component>
+                      </ToolbarTooltip>
+                    </CoverPreview>
                     <strong v-if="wishlist">{{ selected.title }}</strong>
                     <Transition v-else name="details-fade" mode="out-in">
                       <div
@@ -1161,7 +1167,12 @@ defineExpose({ openMovie, openGame, openWish })
                   </div>
                   <div class="catalog-import-options">
                     <fieldset class="item-form-fields" :disabled="saving || loadingDetails">
-                      <button v-if="memberPicker" type="button" @click="selected = null">
+                      <button
+                        v-if="memberPicker"
+                        type="button"
+                        class="catalog-change-selection"
+                        @click="selected = null"
+                      >
                         {{ ct('changeSelection') }}
                       </button>
                       <template v-if="!memberPicker">
@@ -1216,7 +1227,12 @@ defineExpose({ openMovie, openGame, openWish })
                           </TransitionGroup>
                         </ol>
                         <p v-if="isCollection">{{ t('mediaCollection.sharedFormat') }}</p>
-                        <button v-if="!isCollection" type="button" @click="selected = null">
+                        <button
+                          v-if="!isCollection"
+                          type="button"
+                          class="catalog-change-selection"
+                          @click="selected = null"
+                        >
                           {{ ct('changeSelection') }}
                         </button>
                         <label class="item-form-field"

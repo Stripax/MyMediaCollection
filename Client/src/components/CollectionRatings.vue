@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { CollectionItem } from '../models/collection'
 import StarRating from './StarRating.vue'
 import ToolbarTooltip from './ToolbarTooltip.vue'
+import ToolbarIcon from './ToolbarIcon.vue'
+import { serviceLogos } from '../models/serviceLogos'
 const props = defineProps<{ item: CollectionItem }>()
 const { t, locale } = useI18n({ useScope: 'global' })
 const rating = computed(() =>
@@ -22,6 +24,31 @@ const source = computed(
         ? 'Discogs'
         : props.item.sourceMetadata?.source),
 )
+const sourceName = computed(() =>
+  source.value === 'BGG' ? 'BoardGameGeek' : (source.value ?? t('ratings.provider')),
+)
+const sourceLogo = computed(() => {
+  switch (source.value?.toLowerCase()) {
+    case 'tmdb':
+      return serviceLogos.tmdb
+    case 'igdb':
+      return serviceLogos.igdb
+    case 'bgg':
+    case 'boardgamegeek':
+      return serviceLogos.bgg
+    case 'discogs':
+      return serviceLogos.discogs
+    case 'google books':
+      return serviceLogos.googlebooks
+    default:
+      return undefined
+  }
+})
+const sourceLabel = computed(() => t('ratings.sourceTooltip', { source: sourceName.value }))
+const logoFailed = ref(false)
+watch(sourceLogo, () => {
+  logoFailed.value = false
+})
 const ownTooltip = computed(() =>
   t('ratings.stars', {
     rating: new Intl.NumberFormat(locale.value, { maximumFractionDigits: 1 }).format(
@@ -47,7 +74,26 @@ const tooltip = computed(() => {
 <template>
   <div class="collection-ratings">
     <div class="source-ratings rating-source-score">
-      <span class="rating-row-label">{{ source ?? t('ratings.providerShort') }}</span>
+      <ToolbarTooltip v-slot="{ describedby }" :text="sourceLabel" class="rating-row-label" portal>
+        <span
+          class="rating-label-icon"
+          role="img"
+          tabindex="0"
+          :aria-label="sourceLabel"
+          :aria-describedby="describedby"
+        >
+          <img
+            v-if="sourceLogo && !logoFailed"
+            :src="sourceLogo"
+            alt=""
+            aria-hidden="true"
+            class="rating-service-logo"
+            :data-source="source?.toLowerCase()"
+            @error="logoFailed = true"
+          />
+          <ToolbarIcon v-else name="globe" />
+        </span>
+      </ToolbarTooltip>
       <ToolbarTooltip
         v-if="rating?.average != null"
         v-slot="{ describedby }"
@@ -67,7 +113,22 @@ const tooltip = computed(() => {
       <small v-else>{{ t('ratings.unavailable') }}</small>
     </div>
     <div class="rating-own-score">
-      <span class="rating-row-label">{{ t('ratings.own') }}</span>
+      <ToolbarTooltip
+        v-slot="{ describedby }"
+        :text="t('ratings.own')"
+        class="rating-row-label"
+        portal
+      >
+        <span
+          class="rating-label-icon rating-personal-icon"
+          role="img"
+          tabindex="0"
+          :aria-label="t('ratings.own')"
+          :aria-describedby="describedby"
+        >
+          <ToolbarIcon name="user" />
+        </span>
+      </ToolbarTooltip>
       <ToolbarTooltip
         v-if="item.userRating != null"
         v-slot="{ describedby }"

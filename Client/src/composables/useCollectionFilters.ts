@@ -16,6 +16,7 @@ import {
 
 type ValueFilter = number | '' | 'unknown'
 export interface CollectionFilters {
+  loanStatus: '' | 'loaned'
   artist: string
   baseGame: string
   genres: string
@@ -35,6 +36,7 @@ export interface CollectionFilters {
 
 function defaults(): CollectionFilters {
   return {
+    loanStatus: '',
     artist: '',
     baseGame: '',
     genres: '',
@@ -108,8 +110,11 @@ export function useCollectionFilters(category: () => CollectionCategory) {
       !itemCatalogGroups(item).some((group) => catalogGroupKey(group) === filters.group)
     )
       return false
-    return itemVersions(item).some((version) =>
-      matchesVersion({ ...item, ...version, id: item.id }),
+    return itemVersions(item).some(
+      (version) =>
+        (filters.loanStatus !== 'loaned' ||
+          item.loans?.some((loan) => loan.versionId === version.id)) &&
+        matchesVersion({ ...item, ...version, id: item.id }),
     )
   }
 

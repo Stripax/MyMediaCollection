@@ -108,6 +108,62 @@ afterEach(() => {
 
 describe('Collection table filters', () => {
   it.each(['fi', 'en'])(
+    'filters loans together with search, category and the borrowed format in %s',
+    async (locale) => {
+      const table = await setup('all', locale)
+      const loan = (id: number) => [
+        {
+          id,
+          collectionItemId: id,
+          versionId: 0,
+          borrower: 'Friend',
+          createdAt: '2026-12-10T12:00:00Z',
+        },
+      ]
+      const mixed: CollectionItem = {
+        ...items[2]!,
+        mediaFormat: 2,
+        loans: loan(3),
+        versions: [
+          { id: 0, mediaFormat: 2, info: null },
+          { id: 7, mediaFormat: 3, info: null },
+        ],
+      }
+      const loanItems: CollectionItem[] = [
+        { ...items[0]!, loans: loan(1) },
+        items[1]!,
+        mixed,
+        { ...items[8]!, loans: loan(9) },
+        { ...items[10]!, loans: loan(11) },
+      ]
+      await table.setProps({ items: loanItems })
+      const filter = table.get('select[name="FilterLoanStatus"]')
+      expect(filter.get('option[value="loaned"]').text()).toBe(
+        (locale === 'fi' ? fi : en).loans.onlyLoaned,
+      )
+      await filter.setValue('loaned')
+      expect(ids()).toEqual([1, 3, 9, 11])
+      await table.get('input[type="search"]').setValue('Matrix')
+      expect(ids()).toEqual([1])
+      await table.get('input[type="search"]').setValue('')
+      await table.get('select[name="FilterCategory"]').setValue('1')
+      await filter.setValue('loaned')
+      expect(ids()).toEqual([1, 3])
+      await table.get('select[name="FilterFormat"]').setValue('3')
+      expect(ids()).toEqual([])
+      await table.get('select[name="FilterFormat"]').setValue('2')
+      expect(ids()).toEqual([1, 3])
+      await table.setProps({
+        items: loanItems.map((item) => (item.id === 1 ? { ...item, loans: [] } : item)),
+      })
+      expect(ids()).toEqual([3])
+      await table.get('.collection-filters-clear').trigger('click')
+      expect(filter.element).toHaveProperty('value', '')
+      expect(ids()).toEqual([1, 2, 3, 9, 11])
+    },
+  )
+
+  it.each(['fi', 'en'])(
     'filters personal ratings by inclusive half-star minimum or missing rating in %s',
     async (locale) => {
       const table = await setup('all', locale)

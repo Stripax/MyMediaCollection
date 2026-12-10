@@ -1,5 +1,6 @@
 import type { SourceRating } from './ratings'
 export interface BookMetadata {
+  seriesNumber?: number | null
   googlebooksId: string | null
   title: string
   subtitle: string

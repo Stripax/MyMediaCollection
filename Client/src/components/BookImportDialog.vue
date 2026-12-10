@@ -14,7 +14,9 @@ import { serviceLogos } from '../models/serviceLogos'
 import SelectControl from './SelectControl.vue'
 import StarRating from './StarRating.vue'
 import BookDetails from './BookDetails.vue'
+import CoverPreview from './CoverPreview.vue'
 import ManualFranchiseField from './ManualFranchiseField.vue'
+import BookSeriesNumberField from './BookSeriesNumberField.vue'
 import type { ManualGroupSelection } from '../models/catalogGroups'
 import GoogleBooksAttribution from './GoogleBooksAttribution.vue'
 import '../style/collection-item-dialog.css'
@@ -24,6 +26,7 @@ const props = defineProps<{ wishlist?: boolean; hideTrigger?: boolean }>()
 const emit = defineEmits<{ saved: [] }>()
 const formId = useId()
 const manualGroups = ref<ManualGroupSelection[]>([])
+const seriesNumber = ref<number | null>(null)
 const manualFranchiseField = ref<InstanceType<typeof ManualFranchiseField> | null>(null)
 const { t } = useI18n({ useScope: 'global' })
 const { show } = useSnackbar()
@@ -76,6 +79,7 @@ function prepare() {
   info.value = ''
   rating.value = null
   manualGroups.value = []
+  seriesNumber.value = null
   transferId = null
   pendingSave = null
   page.value = 1
@@ -174,6 +178,7 @@ async function select(book: BookMetadata) {
     }
     selected.value = await response.json()
     manualGroups.value = []
+    seriesNumber.value = null
     name.value = selected.value!.title
   } catch {
     if (current === revision && !request?.signal.aborted) fail('books.error')
@@ -207,6 +212,7 @@ async function save() {
             mediaFormat: format.value,
             info: info.value,
             userRating: rating.value,
+            book: { seriesNumber: seriesNumber.value },
             ...(manualGroups.value.length ? { manualGroups: manualGroups.value } : {}),
             ...(transferId ? { wishlistId: transferId } : {}),
           },
@@ -350,21 +356,26 @@ defineExpose({ openWish })
               </div>
               <div v-else class="books-dialog-body">
                 <div class="tmdb-selected books-preview">
-                  <ToolbarTooltip
+                  <CoverPreview
                     v-if="bookImage(selected.imageUrl)"
-                    v-slot="{ describedby }"
-                    :text="t('books.openSource')"
-                    class="cover-tooltip catalog-cover-tooltip"
-                    portal
-                    ><a
-                      :href="bookUrl(selected)"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      :aria-describedby="describedby"
-                      :aria-label="t('books.openSource')"
-                      class="collection-cover-link"
-                      ><img :src="bookImage(selected.imageUrl)!" alt="" /></a
-                  ></ToolbarTooltip>
+                    :src="bookImage(selected.imageUrl)!"
+                    :name="selected.title"
+                  >
+                    <ToolbarTooltip
+                      v-slot="{ describedby }"
+                      :text="t('books.openSource')"
+                      class="cover-tooltip catalog-cover-tooltip"
+                      portal
+                      ><a
+                        :href="bookUrl(selected)"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        :aria-describedby="describedby"
+                        :aria-label="t('books.openSource')"
+                        class="collection-cover-link"
+                        ><img :src="bookImage(selected.imageUrl)!" alt="" /></a
+                    ></ToolbarTooltip>
+                  </CoverPreview>
                   <div class="books-preview-details">
                     <strong>{{ selected.title }}</strong>
                     <BookDetails v-if="!wishlist" :book="selected" />
@@ -388,7 +399,8 @@ defineExpose({ openWish })
                       v-model="manualGroups"
                       :media-type="6"
                       :session-key="`${open}:${selected.googlebooksId}`"
-                    /><label class="item-form-field"
+                    /><BookSeriesNumberField v-if="!wishlist" v-model="seriesNumber" /><label
+                      class="item-form-field"
                       ><span>{{ t('itemForm.mediaFormat') }}</span
                       ><SelectControl
                         ><select v-model.number="format" name="MediaFormat">

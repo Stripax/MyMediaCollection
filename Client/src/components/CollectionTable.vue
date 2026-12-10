@@ -34,6 +34,8 @@ import GameCopyTypeBadges from './GameCopyTypeBadges.vue'
 import MediaFormatBadges from './MediaFormatBadges.vue'
 import CatalogGroupBadges from './CatalogGroupBadges.vue'
 import CatalogGroupActions from './CatalogGroupActions.vue'
+import { useLoanList } from '../composables/useLoanList'
+import ToolbarIcon from './ToolbarIcon.vue'
 import CollectionRatings from './CollectionRatings.vue'
 import CollectionTagScroller from './CollectionTagScroller.vue'
 import GenreBadges from './GenreBadges.vue'
@@ -147,6 +149,11 @@ const availableBaseGames = computed(() =>
     ).values(),
   ].sort((a, b) => a.label.localeCompare(b.label, locale.value)),
 )
+const loanList = useLoanList()
+function loanTooltip(item: CollectionItem) {
+  const borrower = [...new Set(item.loans?.map((loan) => loan.borrower) ?? [])].join(', ')
+  return t('loans.itemTooltip', { borrower })
+}
 const selectedGroup = ref<CatalogGroup | null>(null)
 const groupItemId = ref<number | null>(null)
 const groupEditor = ref<InstanceType<typeof CollectionItemDialog> | null>(null)
@@ -859,6 +866,23 @@ function finishRowLeave(element: Element) {
                     >
                       {{ displayItemName(item, locale) }}
                     </button>
+                    <ToolbarTooltip
+                      v-if="item.loans?.length"
+                      v-slot="{ describedby }"
+                      :text="loanTooltip(item)"
+                      portal
+                    >
+                      <button
+                        type="button"
+                        class="collection-loan-button"
+                        :aria-label="loanTooltip(item)"
+                        :aria-describedby="describedby"
+                        aria-haspopup="dialog"
+                        @click="loanList.show(item.id)"
+                      >
+                        <ToolbarIcon name="hand" />
+                      </button>
+                    </ToolbarTooltip>
                     <CatalogGroupActions
                       :groups="itemCatalogGroups(item)"
                       @select="(group, trigger) => openGroup(group, trigger, item.id)"

@@ -121,7 +121,7 @@ describe('IGDB import', () => {
       dialog.findAll('select[name="Platform"] option').map((option) => option.attributes('value')),
     ).toEqual(['', '9', '26', '99'])
     await dialog.get('select[name="Platform"]').setValue('9')
-    await dialog.get('.tmdb-import-form button[type="button"]').trigger('click')
+    await dialog.get('.catalog-change-selection').trigger('click')
     await dialog.findAll('.tmdb-result')[1]!.trigger('click')
     expect(
       dialog.findAll('select[name="Platform"] option').map((option) => option.attributes('value')),

@@ -46,7 +46,7 @@ public sealed partial class CollectionRepository(IConfiguration configuration, I
             """,
             new { MediaType = (int?)mediaType }, transaction, cancellationToken: cancellationToken);
         var items = await connection.QueryAsync<CollectionItem>(command);
-        return await WithSourceMetadataAsync(connection, items.AsList(), cancellationToken, transaction);
+        return await AttachLoansAsync(connection, await WithSourceMetadataAsync(connection, items.AsList(), cancellationToken, transaction), cancellationToken, transaction);
     }
 
     public async Task<IReadOnlySet<long>?> GetTmdbMemberIdsAsync(long id, CancellationToken cancellationToken)
@@ -95,7 +95,7 @@ public sealed partial class CollectionRepository(IConfiguration configuration, I
             """,
             new
             {
-                BookJson = request.MediaType == MediaType.Book ? JsonSerializer.Serialize(before.Book?.GooglebooksId is not null ? before.Book : request.Book is null ? before.Book : request.Book with { GooglebooksId = null, ImageUrl = null, Ratings = null }) : null,
+                BookJson = request.MediaType == MediaType.Book ? JsonSerializer.Serialize(before.Book?.GooglebooksId is not null ? before.Book with { SeriesNumber = request.Book is null ? before.Book.SeriesNumber : request.Book.SeriesNumber } : request.Book is null ? before.Book : request.Book with { GooglebooksId = null, ImageUrl = null, Ratings = null }) : null,
                 MusicJson = request.MediaType == MediaType.Music ? JsonSerializer.Serialize(before.Music?.DiscogsId is > 0 ? before.Music : request.Music is null ? before.Music : request.Music with { DiscogsId = null, ImageUrl = null, Ratings = null }) : null,
                 Id = id, request.VersionId, request.IsCompleteBox, request.IsCollection, Name = request.Name.Trim(), request.NameWasEdited, MediaType = (int)request.MediaType,
                 MediaFormat = (int?)request.MediaFormat, Platform = (int?)request.Platform, Store = (int?)request.Store,
@@ -123,11 +123,12 @@ public sealed partial class CollectionRepository(IConfiguration configuration, I
         else
             await SaveOwnershipAsync(connection, transaction, item, request, cancellationToken);
         var result = (await WithSourceMetadataAsync(connection, [item], cancellationToken, transaction))[0];
+        ValidateLoanedVersions(before, result);
         var editedVersion = result.Versions.Single(version => version.Id == (request.VersionId ?? 0));
         if (result.Versions.Any(version => version.Id != editedVersion.Id && CollectionDuplicates.SameVersion(result.MediaType, version, editedVersion)))
             throw new DuplicateCollectionItemException(result);
         transaction.Commit();
-        return result;
+        return result with { Loans = before.Loans };
     }
 
     public async Task<bool> DeleteAsync(long id, CancellationToken cancellationToken)
@@ -200,7 +201,7 @@ public sealed partial class CollectionRepository(IConfiguration configuration, I
             VALUES (@BookJson, @MusicJson, @Name, @IsNameCustom, @MediaType, @MediaFormat, @Platform, @Store, @IsPhysical, @IsCompleteBox, @Info, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), @MetadataId, @IgdbMetadataId, @BggMetadataId, @IsCollection)
             RETURNING BookJson, MusicJson, "Id", "Name", "IsNameCustom", "MediaType", "MediaFormat", "Platform", "Store", "IsPhysical", "IsCompleteBox", "IsCollection", "BoardGameKind", "BaseGamesJson", "Info", "CreatedAt", "UpdatedAt", "UserId", "TmdbMetadataId", "IgdbMetadataId", "BggMetadataId";
             """,
-            new { BookJson = request.MediaType == MediaType.Book ? JsonSerializer.Serialize(bookMetadata ?? (request.Book is null ? null : request.Book with { GooglebooksId = null, ImageUrl = null, Ratings = null })) : null, MusicJson = request.MediaType == MediaType.Music ? JsonSerializer.Serialize(musicMetadata ?? (request.Music is null ? null : request.Music with { DiscogsId = null, ImageUrl = null, Ratings = null })) : null, Name = name, IsCompleteBox = request.MediaType == MediaType.TvSeries && request.IsCompleteBox == true, IsCollection = request.IsCollection == true, IsNameCustom = request.IsCollection == true || metadata is null || !(useLocalizedName ?? string.Equals(name, metadata.Title.Trim(), StringComparison.Ordinal)), MediaType = (int)request.MediaType, MediaFormat = (int?)request.MediaFormat, Platform = (int?)request.Platform, Store = (int?)request.Store, IsPhysical = request.MediaType == MediaType.VideoGame ? request.IsPhysical ?? false : (bool?)null, Info = info, MetadataId = metadataId, IgdbMetadataId = igdbMetadataId, BggMetadataId = bggMetadataId },
+            new { BookJson = request.MediaType == MediaType.Book ? JsonSerializer.Serialize(bookMetadata is not null ? bookMetadata with { SeriesNumber = request.Book?.SeriesNumber } : request.Book is null ? null : request.Book with { GooglebooksId = null, ImageUrl = null, Ratings = null }) : null, MusicJson = request.MediaType == MediaType.Music ? JsonSerializer.Serialize(musicMetadata ?? (request.Music is null ? null : request.Music with { DiscogsId = null, ImageUrl = null, Ratings = null })) : null, Name = name, IsCompleteBox = request.MediaType == MediaType.TvSeries && request.IsCompleteBox == true, IsCollection = request.IsCollection == true, IsNameCustom = request.IsCollection == true || metadata is null || !(useLocalizedName ?? string.Equals(name, metadata.Title.Trim(), StringComparison.Ordinal)), MediaType = (int)request.MediaType, MediaFormat = (int?)request.MediaFormat, Platform = (int?)request.Platform, Store = (int?)request.Store, IsPhysical = request.MediaType == MediaType.VideoGame ? request.IsPhysical ?? false : (bool?)null, Info = info, MetadataId = metadataId, IgdbMetadataId = igdbMetadataId, BggMetadataId = bggMetadataId },
             transaction,
             cancellationToken: cancellationToken);
         var item = await connection.QuerySingleAsync<CollectionItem>(command);

@@ -164,6 +164,15 @@ function hidePanel(element: Element) {
                 </select>
               </SelectControl>
             </label>
+            <label>
+              <span>{{ t('loans.filter') }}</span>
+              <SelectControl>
+                <select v-model="filters.loanStatus" name="FilterLoanStatus">
+                  <option value="">{{ t('collection.filters.all') }}</option>
+                  <option value="loaned">{{ t('loans.onlyLoaned') }}</option>
+                </select>
+              </SelectControl>
+            </label>
             <label v-if="groups.length">
               <span>{{ t(manualGroupTextKey(mediaType, 'filter')) }}</span>
               <SelectControl>

@@ -10,6 +10,7 @@ import { RouterLink } from 'vue-router'
 import LanguageSelector from './LanguageSelector.vue'
 import VersionHistoryDialog from './VersionHistoryDialog.vue'
 import WishlistDialog from './WishlistDialog.vue'
+import LoanListDialog from './LoanListDialog.vue'
 
 // Saved choices take precedence over the device defaults.
 const { t, locale: language } = useI18n({ useScope: 'global' })
@@ -17,7 +18,9 @@ const brandIcon = `${import.meta.env.BASE_URL}favicon.svg`
 const emit = defineEmits<{
   'theme-change': [theme: string]
   'matrix-rain-change': [enabled: boolean]
-  'matrix-rain-settings-change': [settings: { speed: number; brightness: number; density: number }]
+  'matrix-rain-settings-change': [
+    settings: { speed: number; brightness: number; density: number; characterSpeed: number },
+  ]
 }>()
 
 function readPreference(key: string): string | null {
@@ -73,11 +76,17 @@ onBeforeUnmount(() => {
   delete document.documentElement.dataset.themeChanging
 })
 const matrixRain = ref(readPreference('mmc-matrix-rain') !== 'false')
-const rainDefaults = { speed: 100, brightness: 55, density: 100 }
+const rainDefaults = { speed: 100, brightness: 55, density: 100, characterSpeed: 50 }
 const rainSettings = reactive({
   speed: readNumberPreference('mmc-matrix-rain-speed', rainDefaults.speed, 25, 200),
   brightness: readNumberPreference('mmc-matrix-rain-brightness', rainDefaults.brightness, 10, 100),
   density: readNumberPreference('mmc-matrix-rain-density', rainDefaults.density, 0, 300),
+  characterSpeed: readNumberPreference(
+    'mmc-matrix-rain-character-speed',
+    rainDefaults.characterSpeed,
+    0,
+    100,
+  ),
 })
 const themeMenuOpen = ref(false)
 const settingsOpen = ref(false)
@@ -102,6 +111,7 @@ watch(
     savePreference('mmc-matrix-rain-speed', String(value.speed))
     savePreference('mmc-matrix-rain-brightness', String(value.brightness))
     savePreference('mmc-matrix-rain-density', String(value.density))
+    savePreference('mmc-matrix-rain-character-speed', String(value.characterSpeed))
     emit('matrix-rain-settings-change', value)
   },
   { immediate: true },
@@ -169,6 +179,7 @@ watch(
     </div>
 
     <div class="settings" role="group" :aria-label="t('settings')">
+      <LoanListDialog />
       <WishlistDialog />
       <span class="toolbar-divider" aria-hidden="true" />
       <ToolbarTooltip v-slot="{ describedby }" text="Github">

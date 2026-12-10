@@ -2,6 +2,8 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { DOMWrapper, flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createI18n } from 'vue-i18n'
 import StarRating from '../StarRating.vue'
+import CollectionRatings from '../CollectionRatings.vue'
+import { serviceLogos } from '../../models/serviceLogos'
 import SourceRatings from '../SourceRatings.vue'
 import CollectionTable from '../CollectionTable.vue'
 import CollectionItemDialog from '../CollectionItemDialog.vue'
@@ -107,8 +109,57 @@ it('places provider user ratings above personal ratings after Name and excludes 
   const blocks = row.findAll('.collection-ratings > div')
   expect(blocks[0]!.classes()).toContain('source-ratings')
   expect(blocks[1]!.classes()).toContain('rating-own-score')
-  expect(row.get('.rating-own-score [role="img"]').attributes('aria-label')).toContain('3,5')
+  expect(row.get('.rating-own-stars').attributes('aria-label')).toContain('3,5')
   expect(row.find('.source-critic-rating').exists()).toBe(false)
+})
+
+it.each(['fi', 'en'])(
+  'labels the service logo and user icon with translated tooltips in %s',
+  async (locale) => {
+    wrapper = mount(CollectionRatings, {
+      props: { item },
+      attachTo: document.body,
+      global: { plugins: plugins(locale) },
+    })
+    const labels = locale === 'fi' ? fi : en
+    const source = wrapper.get('.rating-source-score .rating-row-label')
+    expect(source.get('img').attributes('src')).toBe(serviceLogos.igdb)
+    expect(source.get('[role="img"]').attributes('aria-label')).toBe(
+      labels.ratings.sourceTooltip.replace('{source}', 'IGDB'),
+    )
+    await source.trigger('mouseenter')
+    expect(new DOMWrapper(document.body).get('[role="tooltip"]').text()).toBe(
+      labels.ratings.sourceTooltip.replace('{source}', 'IGDB'),
+    )
+    await source.trigger('mouseleave')
+    const own = wrapper.get('.rating-own-score .rating-row-label')
+    expect(own.find('svg').exists()).toBe(true)
+    await own.trigger('mouseenter')
+    expect(new DOMWrapper(document.body).get('[role="tooltip"]').text()).toBe(labels.ratings.own)
+    await own.trigger('mouseleave')
+    await source.get('img').trigger('error')
+    expect(source.find('img').exists()).toBe(false)
+    expect(source.find('svg').exists()).toBe(true)
+  },
+)
+
+it.each([
+  ['TMDB', 'tmdb'],
+  ['IGDB', 'igdb'],
+  ['BGG', 'bgg'],
+  ['Discogs', 'discogs'],
+  ['Google Books', 'googlebooks'],
+] as const)('uses the %s service logo', (source, key) => {
+  wrapper = mount(CollectionRatings, {
+    props: {
+      item: {
+        ...item,
+        sourceMetadata: { ...item.sourceMetadata!, ratings: { ...ratings, source } },
+      },
+    },
+    global: { plugins: plugins() },
+  })
+  expect(wrapper.get('.rating-service-logo').attributes('src')).toBe(serviceLogos[key])
 })
 
 it('saves and clears a personal rating through the normal editor without altering provider scores', async () => {

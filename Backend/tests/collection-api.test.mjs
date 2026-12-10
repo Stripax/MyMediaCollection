@@ -97,6 +97,7 @@ test('collection API stores and validates items in an isolated SQLite database',
     database.prepare('DELETE FROM LocalCatalogGroups WHERE Id=?').run(groupId)
   })
   const tokenRequests = []
+  database.exec(readFileSync(new URL('../MyMediaCollection.API/Data/Migrations/029-add-loans.sql', import.meta.url), 'utf8'))
   let rejectNextToken = false
   const discogsRequests = []
   const tmdbRequests = []
@@ -2430,10 +2431,13 @@ test('collection API stores and validates items in an isolated SQLite database',
     }
   })
   await t.test('book series support creation, reuse, linking, editing and category isolation', async () => {
-    const body={name:'Book series first volume',mediaType:6,mediaFormat:11,manualGroups:[{name:'  Book   saga  '}]}
+    const body={name:'Book series first volume',mediaType:6,mediaFormat:11,book:{seriesNumber:2},manualGroups:[{name:'  Book   saga  '}]}
     const created=await post(body)
     assert.equal(created.status,201)
     const first=await created.json(), group=first.manualGroups[0]
+    assert.equal(first.book.seriesNumber,2)
+    for (const seriesNumber of [0,-1,1.5,1000001])
+      assert.equal((await post({...body,name:'Invalid volume',book:{seriesNumber}})).status,400)
     assert.equal(group.name,'Book saga');assert.equal(group.source,'LOCAL')
     const second=await(await post({...body,name:'Book series second volume',manualGroups:[{name:'book saga'}]})).json()
     assert.deepEqual(second.manualGroups,[group])
@@ -2454,6 +2458,7 @@ test('collection API stores and validates items in an isolated SQLite database',
     const removed=await(await fetch(`${url}/${first.id}?undo=true`,{method:'DELETE'})).json()
     const restored=await fetch(`${url}/${first.id}/undo-delete`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:removed.undoToken})})
     assert.equal(restored.status,200);assert.equal((await restored.json()).manualGroups.length,2)
+    assert.equal((await(await fetch(url)).json()).find(item=>item.id===first.id).book.seriesNumber,2)
   })
 
   await t.test('Google Books searches and imports canonical books, merges formats and transfers wishes atomically', async () => {
@@ -2469,15 +2474,22 @@ test('collection API stores and validates items in an isolated SQLite database',
     for (const [q,status] of [['limited',429],['forbidden',503],['broken',502]]) assert.equal((await fetch(endpoint+'/search?query='+q)).status,status)
     assert.equal((await fetch(endpoint+'/details?id=bad%2Fid')).status,400)
     assert.equal((await post({name:'Wrong book format',mediaType:6,mediaFormat:1})).status,400)
-    const send=(googlebooksId,mediaFormat,wishlistId)=>fetch(endpoint+'/import',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({googlebooksId,item:{name:'My book',mediaType:6,mediaFormat,userRating:3.5,manualGroups:[{name:'Imported book series'}],...(wishlistId?{wishlistId}:{})}})})
+    const send=(googlebooksId,mediaFormat,wishlistId)=>fetch(endpoint+'/import',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({googlebooksId,item:{name:'My book',mediaType:6,mediaFormat,userRating:3.5,book:{seriesNumber:10},manualGroups:[{name:'Imported book series'}],...(wishlistId?{wishlistId}:{})}})})
     const first=await send('book-A',11);assert.equal(first.status,201);const owned=await first.json()
     assert.equal(owned.book.authors[0],'Test Author');assert.equal(owned.userRating,3.5)
     assert.equal(owned.manualGroups[0].name,'Imported book series')
+    assert.equal(owned.book.seriesNumber,10)
     assert.equal((await send('book-A',11)).status,409)
     assert.equal((await send('book-B',11)).status,409)
     const merged=await send('book-A',12);assert.equal(merged.status,201);assert.equal((await merged.json()).id,owned.id)
-    const changed=await fetch(url+'/'+owned.id,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:'Renamed book',mediaType:6,mediaFormat:11,info:'Notes',book:{title:'Fake provider data',googlebooksId:'fake'}})})
-    assert.equal(changed.status,200);assert.equal((await changed.json()).book.googlebooksId,'book-A')
+    const editBook=book=>fetch(url+'/'+owned.id,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:'Renamed book',mediaType:6,mediaFormat:11,info:'Notes',...(book===undefined?{}:{book})})})
+    const changed=await editBook({title:'Fake provider data',googlebooksId:'fake',seriesNumber:3})
+    assert.equal(changed.status,200)
+    const updated=await changed.json()
+    assert.equal(updated.book.googlebooksId,'book-A');assert.equal(updated.book.title,'Test book');assert.equal(updated.book.seriesNumber,3)
+    assert.equal((await(await editBook(undefined)).json()).book.seriesNumber,3)
+    assert.equal((await editBook({seriesNumber:0})).status,400)
+    assert.equal((await(await editBook({seriesNumber:null})).json()).book.seriesNumber,null)
     const wishlist=url.replace('/collection','/wishlist')
     const wish=await fetch(wishlist,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:'Desired book',mediaType:6,mediaFormat:13,source:'googlebooks',metadata:{...details,googlebooksId:'book-B'}})})
     assert.equal(wish.status,201);const wanted=await wish.json();assert.equal(wanted.alreadyInCollection,true)
@@ -2492,6 +2504,101 @@ test('collection API stores and validates items in an isolated SQLite database',
     assert.equal(manual.status,201);const manualItem=await manual.json();assert.equal(manualItem.book.googlebooksId,null)
     await fetch(url+'/'+manualItem.id,{method:'DELETE'})
   })
+  await t.test('loans persist physical copies with server dates, reject digital copies and clear their badges on return', async () => {
+    const endpoint=url.replace('/collection','/loans')
+    assert.deepEqual(await(await fetch(endpoint)).json(),[])
+    const lend=(id,versionId=0,borrower='  Test Borrower  ')=>fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({collectionItemId:id,versionId,borrower,createdAt:'2000-01-01',userId:'forged'})})
+    for (const [mediaType,mediaFormat,platform,isPhysical,allowed] of [
+      [1,2,null,null,true],[2,1,null,null,true],[3,null,9,true,true],[3,null,18,false,false],
+      [4,4,null,null,true],[5,7,null,null,true],[5,10,null,null,false],[6,11,null,null,true],
+      [6,13,null,null,false],[6,14,null,null,false],[6,99,null,null,false],
+    ]) {
+      const body={name:`Loan fixture ${mediaType}-${mediaFormat}-${platform}`,mediaType,mediaFormat,platform,isPhysical,...(mediaType===3&&!isPhysical?{store:11}:{})}
+      const created=await post(body); assert.equal(created.status,201)
+      const item=await created.json()
+      const response=await lend(item.id)
+      assert.equal(response.status,allowed?201:409)
+      if (!allowed) {assert.equal((await response.json()).code,'loan_physical_only');continue}
+      const loan=await response.json()
+      assert.equal(loan.borrower,'Test Borrower');assert.equal(loan.userId,null)
+      assert.ok(Date.parse(loan.createdAt)>Date.parse('2026-01-01'))
+      assert.equal((await lend(item.id)).status,409)
+      assert.equal((await(await fetch(url)).json()).find(entry=>entry.id===item.id).loans[0].id,loan.id)
+      assert.equal((await fetch(`${endpoint}/${loan.id}/return`,{method:'POST'})).status,204)
+      assert.equal((await fetch(`${endpoint}/${loan.id}/return`,{method:'POST'})).status,404)
+      assert.equal((await(await fetch(url)).json()).find(entry=>entry.id===item.id).loans,undefined)
+      assert.ok(database.prepare('SELECT ReturnedAt FROM Loans WHERE Id=?').get(loan.id).ReturnedAt)
+    }
+    assert.equal((await lend(999999)).status,409)
+    assert.equal((await lend(1,-1)).status,400)
+    assert.equal((await lend(1,0,' ')).status,400)
+    assert.equal((await lend(1,0,'x'.repeat(201))).status,400)
+    const gameBody={name:'Loan race physical game',mediaType:3,platform:9,isPhysical:true}
+    const game=await(await post(gameBody)).json()
+    const raced=await Promise.all([lend(game.id,0,'A'),lend(game.id,0,'B')])
+    assert.deepEqual(raced.map(response=>response.status).sort(),[201,409])
+    const loan=await raced.find(response=>response.status===201).json()
+    const edit=()=>fetch(`${url}/${game.id}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({...gameBody,isPhysical:false,store:10})})
+    assert.equal((await edit()).status,409)
+    assert.equal((await fetch(`${endpoint}/${loan.id}/return`,{method:'POST'})).status,204)
+    assert.equal((await edit()).status,200)
+  })
+
+  await t.test('loans protect physical ownership and survive version promotion, item deletion and undo', async () => {
+    const endpoint=url.replace('/collection','/loans')
+    const body={name:'Loan versions movie',mediaType:1,mediaFormat:2}
+    const first=await(await post(body)).json()
+    const multi=await(await post({...body,mediaFormat:3})).json()
+    const extra=multi.versions.find(version=>version.id>0)
+    const loanResponse=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({collectionItemId:first.id,versionId:extra.id,borrower:'Someone'})})
+    assert.equal(loanResponse.status,201)
+    const loan=await loanResponse.json()
+    const changed=await fetch(`${url}/${first.id}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({...body,versionId:extra.id,mediaFormat:1})})
+    assert.equal(changed.status,409)
+    assert.equal((await changed.json()).code,'loan_active')
+    const remove=version=>fetch(`${url}/${first.id}/versions/${version.id}`,{method:'DELETE',headers:{'If-Match':`"${version.deletionToken}"`}})
+    assert.equal((await remove(extra)).status,409)
+    const promoted=await remove(multi.versions.find(version=>version.id===0))
+    assert.equal(promoted.status,200)
+    assert.equal((await promoted.json()).loans[0].versionId,0)
+    const removed=await(await fetch(`${url}/${first.id}?undo=true`,{method:'DELETE'})).json()
+    assert.equal((await(await fetch(endpoint)).json()).some(entry=>entry.id===loan.id),false)
+    const restored=await fetch(`${url}/${first.id}/undo-delete`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:removed.undoToken})})
+    assert.equal(restored.status,200)
+    assert.equal((await(await fetch(endpoint)).json()).find(entry=>entry.id===loan.id).versionId,0)
+    assert.equal((await fetch(`${url}/${first.id}`,{method:'DELETE'})).status,204)
+    assert.equal(database.prepare('SELECT Id FROM Loans WHERE Id=?').get(loan.id),undefined)
+  })
+
+  await t.test('adding another format while the original is lent preserves its loan and allows a separate loan', async () => {
+    const endpoint=url.replace('/collection','/loans')
+    for (const mode of ['merge','add-version']) {
+      const body={name:`New format while lent ${mode}`,mediaType:1,mediaFormat:2}
+      const original=await(await post(body)).json()
+      const lend=versionId=>fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({collectionItemId:original.id,versionId,borrower:`Borrower ${versionId}`})})
+      const originalLoan=await(await lend(0)).json()
+      const added=mode==='merge' ? await post({...body,mediaFormat:3}) : await fetch(`${url}/${original.id}/versions`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...body,mediaFormat:3})})
+      assert.equal(added.status,201)
+      const item=await added.json()
+      assert.equal(item.id,original.id)
+      assert.equal(item.versions.length,2)
+      const originalVersion=item.versions.find(version=>version.mediaFormat===2)
+      const newVersion=item.versions.find(version=>version.mediaFormat===3)
+      assert.equal(originalVersion.id,0)
+      const active=await(await fetch(endpoint)).json()
+      assert.deepEqual(active.find(loan=>loan.id===originalLoan.id),originalLoan)
+      assert.equal(active.some(loan=>loan.collectionItemId===item.id&&loan.versionId===newVersion.id),false)
+      const second=await lend(newVersion.id)
+      assert.equal(second.status,201)
+      const secondLoan=await second.json()
+      assert.equal((await fetch(`${endpoint}/${originalLoan.id}/return`,{method:'POST'})).status,204)
+      const current=(await(await fetch(url)).json()).find(entry=>entry.id===original.id)
+      assert.equal(current.loans.length,1)
+      assert.equal(current.loans[0].id,secondLoan.id)
+      await fetch(`${endpoint}/${secondLoan.id}/return`,{method:'POST'})
+    }
+  })
+
   await t.test('returns a controlled error if the manually managed table is missing', async () => {
     database.exec('ALTER TABLE Collection RENAME TO UnavailableCollection')
     const response = await post({ name: 'Test', mediaType: 1, mediaFormat: 1 })

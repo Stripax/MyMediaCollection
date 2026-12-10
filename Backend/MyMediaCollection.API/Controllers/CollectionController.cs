@@ -65,6 +65,7 @@ public sealed class CollectionController(CollectionRepository repository, TmdbTi
             if (item is null) return NotFound();
             return Ok(item);
         }
+        catch (LoanConflictException exception) { return Conflict(new { code = exception.Code }); }
         catch (DuplicateCollectionItemException exception) { return Conflict(new { code = "collection_duplicate", existingItemId = exception.ExistingItemId, name = exception.ExistingName }); }
         catch (TmdbException exception)
         {

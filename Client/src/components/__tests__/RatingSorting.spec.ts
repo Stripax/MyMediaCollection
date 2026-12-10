@@ -173,7 +173,7 @@ it.each(['fi', 'en'])(
     expect(text).not.toContain((locale === 'fi' ? fi : en).ratings.critics)
     await wrapper.get('.rating-source-score .rating-tooltip').trigger('mouseleave')
     expect(wrapper.find('[role="tooltip"]').exists()).toBe(false)
-    expect(wrapper.get('.rating-own-score [role="img"]').attributes('aria-label')).toContain(
+    expect(wrapper.get('.rating-own-stars').attributes('aria-label')).toContain(
       locale === 'fi' ? '2,5' : '2.5',
     )
     await wrapper.get('.rating-own-tooltip').trigger('mouseenter')

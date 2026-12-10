@@ -20,7 +20,7 @@ const open = defineModel<boolean>('open', { required: true })
 const matrixRain = defineModel<boolean>('matrixRain', { required: true })
 const props = defineProps<{
   theme: string
-  rainSettings: { speed: number; brightness: number; density: number }
+  rainSettings: { speed: number; brightness: number; density: number; characterSpeed: number }
 }>()
 const emit = defineEmits<{
   'update:rainSettings': [settings: typeof props.rainSettings]
@@ -42,7 +42,7 @@ function label(option: { value: number; label: string }) {
       ? t('common.other')
       : option.label
 }
-function updateRain(field: 'speed' | 'brightness' | 'density', event: Event) {
+function updateRain(field: keyof typeof props.rainSettings, event: Event) {
   emit('update:rainSettings', {
     ...props.rainSettings,
     [field]: Number((event.target as HTMLInputElement).value),
@@ -64,34 +64,6 @@ function updateRain(field: 'speed' | 'brightness' | 'density', event: Event) {
               <section class="app-settings-section">
                 <h3>{{ t('appSettings.additionDefaults') }}</h3>
                 <div class="item-form-fields">
-                  <label class="item-form-field"
-                    ><span>{{ t('appSettings.defaultBookFormat') }}</span
-                    ><SelectControl
-                      ><select v-model="defaults.bookFormat" name="DefaultBookFormat">
-                        <option
-                          v-for="option in bookFormats"
-                          :key="option.value"
-                          :value="option.value"
-                        >
-                          {{ t(option.label) }}
-                        </option>
-                      </select></SelectControl
-                    ></label
-                  >
-                  <label class="item-form-field"
-                    ><span>{{ t('appSettings.defaultMusicFormat') }}</span
-                    ><SelectControl
-                      ><select v-model="defaults.musicFormat" name="DefaultMusicFormat">
-                        <option
-                          v-for="option in musicFormats"
-                          :key="option.value"
-                          :value="option.value"
-                        >
-                          {{ label(option) }}
-                        </option>
-                      </select></SelectControl
-                    ></label
-                  >
                   <label class="item-form-field"
                     ><span>{{ t('appSettings.defaultMediaFormat') }}</span>
                     <SelectControl
@@ -144,6 +116,34 @@ function updateRain(field: 'speed' | 'brightness' | 'density', event: Event) {
                       </select></SelectControl
                     >
                   </label>
+                  <label class="item-form-field"
+                    ><span>{{ t('appSettings.defaultMusicFormat') }}</span
+                    ><SelectControl
+                      ><select v-model="defaults.musicFormat" name="DefaultMusicFormat">
+                        <option
+                          v-for="option in musicFormats"
+                          :key="option.value"
+                          :value="option.value"
+                        >
+                          {{ label(option) }}
+                        </option>
+                      </select></SelectControl
+                    ></label
+                  >
+                  <label class="item-form-field"
+                    ><span>{{ t('appSettings.defaultBookFormat') }}</span
+                    ><SelectControl
+                      ><select v-model="defaults.bookFormat" name="DefaultBookFormat">
+                        <option
+                          v-for="option in bookFormats"
+                          :key="option.value"
+                          :value="option.value"
+                        >
+                          {{ t(option.label) }}
+                        </option>
+                      </select></SelectControl
+                    ></label
+                  >
                 </div>
               </section>
               <hr class="language-menu-separator" />
@@ -209,6 +209,21 @@ function updateRain(field: 'speed' | 'brightness' | 'density', event: Event) {
                             step="25"
                             @input="updateRain('density', $event)"
                         /></label>
+                        <label class="matrix-rain-setting">
+                          <span
+                            >{{ t('topBar.matrixRainCharacterSpeed')
+                            }}<output>{{ rainSettings.characterSpeed }} %</output></span
+                          >
+                          <input
+                            :value="rainSettings.characterSpeed"
+                            name="MatrixRainCharacterSpeed"
+                            type="range"
+                            min="0"
+                            max="100"
+                            step="5"
+                            @input="updateRain('characterSpeed', $event)"
+                          />
+                        </label>
                         <button type="button" class="matrix-rain-reset" @click="emit('reset-rain')">
                           {{ t('topBar.matrixRainReset') }}
                         </button>

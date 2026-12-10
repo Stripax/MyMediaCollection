@@ -78,19 +78,26 @@ it.each(['fi', 'en'])(
     await new DOMWrapper(document.body)
       .get('[role="option"][data-value="LOCAL:21"]')
       .trigger('click')
+    await dialog.get('input[name="BookSeriesNumber"]').setValue('10')
     await dialog.get('form').trigger('submit')
     await flushPromises()
     const saved = request.mock.calls.find(([url]) => url === '/api/collection/42')!
     expect(JSON.parse(saved[1]!.body as string).ManualGroups).toEqual([series])
-    await wrapper.setProps({ item: { ...item, manualGroups: [series] } })
+    expect(JSON.parse(saved[1]!.body as string).Book.seriesNumber).toBe(10)
+    await wrapper.setProps({
+      item: { ...item, book: { ...book, seriesNumber: 10 }, manualGroups: [series] },
+    })
     await wrapper.get('.collection-edit-button').trigger('click')
     await flushPromises()
     dialog = new DOMWrapper(document.querySelector('.item-dialog-edit')!)
+    expect(dialog.get('input[name="BookSeriesNumber"]').element).toHaveProperty('value', '10')
+    await dialog.get('input[name="BookSeriesNumber"]').setValue('')
     await dialog.get('.manual-franchise-selections button').trigger('click')
     await dialog.get('form').trigger('submit')
     await flushPromises()
     const updates = request.mock.calls.filter(([url]) => url === '/api/collection/42')
     expect(JSON.parse(updates[updates.length - 1]![1]!.body as string).ManualGroups).toEqual([])
+    expect(JSON.parse(updates[updates.length - 1]![1]!.body as string).Book.seriesNumber).toBeNull()
   },
 )
 
@@ -140,6 +147,43 @@ it('filters by book series and browses its owned books without provider franchis
   expect(dialog.find('textarea[name="Info"]').exists()).toBe(false)
   expect(request).not.toHaveBeenCalled()
 })
+it('orders book series numerically before saved drag order, with unnumbered books last', async () => {
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => (key.startsWith('collection-franchise-order:') ? '[3,2,1,4]' : null),
+    setItem: vi.fn(),
+  })
+  const items = [2, 10, null, 1].map((seriesNumber, index) => ({
+    id: index + 1,
+    name: `Book ${index + 1}`,
+    mediaType: 6,
+    mediaFormat: 11,
+    info: null,
+    book: { ...book, seriesNumber },
+    manualGroups: [series],
+  }))
+  wrapper = mount(CollectionTable, {
+    props: { items, category: 'books', loading: false, error: false },
+    attachTo: document.body,
+    global: { plugins: plugins(), stubs: { transition: false, 'transition-group': false } },
+  })
+  await wrapper.get('tr[data-item-id="1"] .catalog-group-open-button').trigger('click')
+  await flushPromises()
+  const dialog = new DOMWrapper(document.querySelector('.catalog-group-dialog')!)
+  const order = () =>
+    dialog
+      .findAll('.catalog-group-member-name')
+      .map((button) => button.attributes('data-related-id'))
+  expect(order()).toEqual(['4', '1', '2', '3'])
+  expect(dialog.findAll('.catalog-group-member-name')[0]!.text()).toContain('Osa 1')
+  await wrapper.setProps({
+    items: items.map((item) =>
+      item.id === 1 ? { ...item, book: { ...item.book, seriesNumber: 20 } } : item,
+    ),
+  })
+  await flushPromises()
+  expect(order()).toEqual(['4', '2', '1', '3'])
+})
+
 it('adds a manual book using book formats and author/ISBN details', async () => {
   const request = vi.fn().mockResolvedValue(json({ id: 42, name: 'My book', mediaType: 6 }))
   vi.stubGlobal('fetch', request)
@@ -160,6 +204,7 @@ it('adds a manual book using book formats and author/ISBN details', async () => 
   await form.get('input[name="Name"]').setValue('My book')
   await form.get('input[name="Bookauthors"]').setValue('First Author, Second Author')
   await form.get('input[name="Bookisbn"]').setValue('9781234567890')
+  await form.get('input[name="BookSeriesNumber"]').setValue('2')
   ;(form.get('input[name="BookSeries"]').element as HTMLInputElement).focus()
   await flushPromises()
   await form.get('input[name="BookSeries"]').setValue('My book series')
@@ -171,7 +216,7 @@ it('adds a manual book using book formats and author/ISBN details', async () => 
     Name: 'My book',
     MediaType: 6,
     MediaFormat: 11,
-    Book: { authors: ['First Author', 'Second Author'], isbn: ['9781234567890'] },
+    Book: { authors: ['First Author', 'Second Author'], isbn: ['9781234567890'], seriesNumber: 2 },
     ManualGroups: [{ name: 'My book series' }],
   })
 })
@@ -206,8 +251,17 @@ it.each([false, true])(
       'https://books.google.com/books?id=book-A',
     )
     await dialog.get('select[name="MediaFormat"]').setValue('12')
+    await dialog.get('.cover-preview-trigger').trigger('click')
+    await flushPromises()
+    const viewer = new DOMWrapper(document.querySelector('.cover-viewer')!)
+    expect(viewer.get('img').attributes('src')).toBe(book.imageUrl)
+    await viewer.get('.item-dialog-cancel').trigger('click')
+    await vi.waitFor(() => expect(document.querySelector('.cover-viewer')).toBeNull())
+    expect(document.body.contains(dialog.element)).toBe(true)
+    expect(dialog.get('select[name="MediaFormat"]').element).toHaveProperty('value', '12')
     expect(dialog.find('input[name="BookSeries"]').exists()).toBe(!wishlist)
     if (!wishlist) {
+      await dialog.get('input[name="BookSeriesNumber"]').setValue('3')
       ;(dialog.get('input[name="BookSeries"]').element as HTMLInputElement).focus()
       await flushPromises()
       await dialog.get('input[name="BookSeries"]').setValue('Imported series')
@@ -227,7 +281,10 @@ it.each([false, true])(
         ? { mediaType: 6, mediaFormat: 12, source: 'googlebooks', metadata: book }
         : { googlebooksId: 'book-A', item: { mediaType: 6, mediaFormat: 12 } },
     )
-    if (!wishlist) expect(body.item.manualGroups).toEqual([{ name: 'Imported series' }])
+    if (!wishlist) {
+      expect(body.item.manualGroups).toEqual([{ name: 'Imported series' }])
+      expect(body.item.book.seriesNumber).toBe(3)
+    }
   },
 )
 it('prefills a wishlist transfer with full cached book details', async () => {

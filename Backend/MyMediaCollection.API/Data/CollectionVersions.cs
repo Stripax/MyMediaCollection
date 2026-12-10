@@ -52,6 +52,7 @@ public sealed partial class CollectionRepository
         var version = item?.Versions.FirstOrDefault(version => version.Id == versionId);
         if (item is null || version is null || item.MediaType is not (MediaType.Movie or MediaType.TvSeries or MediaType.VideoGame or MediaType.Book)) return (null, null, null);
         if (version.DeletionToken != deletionToken) return (null, "collection_version_changed", null);
+        if (item.Loans?.Any(loan => loan.VersionId == versionId) == true) return (null, "loan_active", null);
         if (item.Versions.Count <= 1) return (null, "collection_last_version", null);
         string? undoToken = null;
         if (undo)
@@ -76,6 +77,7 @@ public sealed partial class CollectionRepository
                     UpdatedAt=strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE Id=@ItemId;
                 DELETE FROM CollectionSeasons WHERE CollectionItemId=@ItemId;
                 DELETE FROM CollectionVersions WHERE Id=@Id AND CollectionItemId=@ItemId;
+                UPDATE Loans SET VersionId=0 WHERE CollectionItemId=@ItemId AND VersionId=@Id AND ReturnedAt IS NULL;
                 """, new { ItemId = itemId, replacement.Id, replacement.MediaFormat, replacement.Platform,
                     replacement.Store, replacement.IsPhysical, replacement.IsCompleteBox, replacement.Info }, transaction,
                 cancellationToken: cancellationToken));

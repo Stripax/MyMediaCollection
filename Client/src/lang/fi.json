@@ -1,4 +1,11 @@
 {
+  "coverPreview": {
+    "open": "Avaa kuva isompana",
+    "tooltip": "Näytä kansikuva suurempana omassa ikkunassa",
+    "title": "Kansikuva",
+    "description": "Kansikuvan suurennettu näkymä. Sulje palataksesi lomakkeelle.",
+    "error": "Kuvan lataaminen epäonnistui."
+  },
   "homeTooltip": "Takaisin etusivulle",
   "appSettings": {
     "title": "Asetukset",
@@ -11,7 +18,7 @@
     "noDefault": "Ei oletusta",
     "rainHint": "Koodisateen asetukset ovat käytettävissä mustassa teemassa.",
     "close": "Sulje",
-    "defaultMusicFormat": "Musiikin oletusformaatti",
+    "defaultMusicFormat": "Oletusformaatti (musiikki)",
     "defaultBookFormat": "Oletusformaatti (kirjat)"
   },
   "tagFilters": {
@@ -35,6 +42,7 @@
   },
   "ratings": {
     "providerShort": "Verkko",
+    "sourceTooltip": "Palvelun arvosana: {source}",
     "sortProviderDescending": "Verkkoarvio: parhaat ensin",
     "sortProviderAscending": "Verkkoarvio: heikoimmat ensin",
     "sortProviderDefault": "Verkkoarvio: palauta oletusjärjestys",
@@ -49,8 +57,8 @@
     "critics": "Kriitikot",
     "votes": "{count} arviota",
     "criticVotes": "{count} kriitikkoarviota",
-    "unavailable": "Arviota ei saatavilla",
-    "noOwn": "Ei omaa arviota",
+    "unavailable": "Ei saatavilla",
+    "noOwn": "Ei arviota",
     "unknownCount": "Arvioiden määrä ei saatavilla",
     "stars": "{rating} / 5 tähteä",
     "choose": "Anna {rating} tähteä",
@@ -399,6 +407,7 @@
     "matrixRainBrightness": "Kirkkaus",
     "matrixRainReset": "Palauta oletukset",
     "matrixRainDensity": "Tekstin määrä",
+    "matrixRainCharacterSpeed": "Merkkien vaihtumisnopeus",
     "loginUnavailable": "Kirjautumista ei ole toteutettu tässä demoversiossa"
   },
   "settings": "Sovelluksen asetukset",
@@ -743,6 +752,36 @@
       "12": "Pehmeäkantinen",
       "13": "E-kirja",
       "14": "Äänikirja"
-    }
+    },
+    "seriesNumber": "Kirjasarjan osan numero",
+    "seriesPart": "Osa {number}"
+  },
+  "loans": {
+    "title": "Lainalista",
+    "filter": "Lainat",
+    "onlyLoaned": "Lainassa olevat nimikkeet",
+    "tooltip": "Avaa lainalista",
+    "itemTooltip": "Nimike on lainassa -- {borrower}",
+    "description": "Merkitse kokoelmasi fyysinen kappale lainatuksi ja kirjaa lainansaaja. Merkitse laina palautetuksi, kun saat sen takaisin.",
+    "search": "Hae nimike kokoelmasta",
+    "searchChoose": "Hae tai valitse nimike kokoelmasta",
+    "item": "Lainattava nimike",
+    "choose": "Valitse fyysinen nimike",
+    "version": "Formaatti / alusta",
+    "borrower": "Lainansaaja",
+    "add": "Lisää lainalistalle",
+    "createdAt": "Lainattu",
+    "markReturned": "Merkitse palautetuksi",
+    "loading": "Haetaan lainoja ja kokoelmaa…",
+    "empty": "Ei aktiivisia lainoja.",
+    "noAvailable": "Hakua vastaavia vapaita fyysisiä kappaleita ei löytynyt.",
+    "loadError": "Lainalistan hakeminen epäonnistui. Sulje ikkuna ja yritä uudelleen.",
+    "saveError": "Lainan tallentaminen epäonnistui. Tarkista tiedot ja yritä uudelleen.",
+    "returnError": "Lainan palautuksen tallentaminen epäonnistui. Yritä uudelleen.",
+    "alreadyLent": "Valittu kappale on jo lainassa.",
+    "activeError": "Merkitse laina palautetuksi ennen kuin muutat tai poistat lainatun kappaleen formaattia tai alustaa.",
+    "physicalOnly": "Vain fyysisiä kappaleita voidaan lainata.",
+    "saved": "{name} lisättiin lainalistalle.",
+    "returned": "{name} merkittiin palautetuksi."
   }
 }

@@ -12,6 +12,7 @@ import { readCollectionDefaults } from '../models/collectionDefaults'
 import StarRating from './StarRating.vue'
 import TvFranchiseField from './TvFranchiseField.vue'
 import ManualFranchiseField from './ManualFranchiseField.vue'
+import BookSeriesNumberField from './BookSeriesNumberField.vue'
 import LinkFranchiseItem from './LinkFranchiseItem.vue'
 import CollectionDragHandle from './CollectionDragHandle.vue'
 import { useCatalogGroupReorder } from '../composables/useCatalogGroupReorder'
@@ -30,6 +31,7 @@ import TvSeasonOwnership from './TvSeasonOwnership.vue'
 import BoardGameFields from './BoardGameFields.vue'
 import MediaCollectionContents from './MediaCollectionContents.vue'
 import FadingCover from './FadingCover.vue'
+import CoverPreview from './CoverPreview.vue'
 import CatalogImportDialog from './CatalogImportDialog.vue'
 import TmdbCollectionMovies from './TmdbCollectionMovies.vue'
 import IgdbFranchiseGames from './IgdbFranchiseGames.vue'
@@ -105,6 +107,11 @@ const {
   () => props.relatedItems,
   () => (props.group ? `${catalogGroupKey(props.group)}:owned` : null),
   (item) => item.id,
+  (a, b) =>
+    a.mediaType === 6 && b.mediaType === 6
+      ? (a.book?.seriesNumber ?? Number.MAX_SAFE_INTEGER) -
+        (b.book?.seriesNumber ?? Number.MAX_SAFE_INTEGER)
+      : 0,
 )
 const tvFranchise = ref<TvFranchiseSelection>({})
 const manualGroups = ref<ManualGroupSelection[]>([])
@@ -602,6 +609,10 @@ async function save() {
     if (!response.ok) {
       if (response.status === 409) {
         const problem = await response.json().catch(() => ({}))
+        if (problem.code === 'loan_active') {
+          reportError('loans.activeError')
+          return
+        }
         if (problem.code === 'collection_duplicate') {
           reportError('itemForm.duplicate', {
             name: typeof problem.name === 'string' ? problem.name : requestedName,
@@ -788,44 +799,49 @@ function reportError(message: string, params: Record<string, string> = {}) {
                   class="item-dialog-source"
                   :class="{ 'item-dialog-source-with-poster': editPosterUrl && !posterFailed }"
                 >
-                  <ToolbarTooltip
+                  <CoverPreview
                     v-if="editPosterUrl && !posterFailed"
-                    v-slot="{ describedby }"
-                    :text="previewItem ? t(itemSourceTooltip(previewItem)) : ''"
-                    :disabled="!editSourceUrl"
-                    class="cover-tooltip item-dialog-cover-tooltip"
+                    :src="editPosterUrl"
+                    :name="previewItem ? displayItemName(previewItem, locale) : ''"
                   >
-                    <component
-                      :is="editSourceUrl ? 'a' : 'span'"
-                      :aria-describedby="describedby"
-                      :href="editSourceUrl"
-                      :target="editSourceUrl ? '_blank' : undefined"
-                      :rel="editSourceUrl ? 'noopener noreferrer' : undefined"
-                      :aria-label="
-                        previewItem && editSourceUrl
-                          ? t('sourceMetadata.openSource', {
-                              name: displayItemName(previewItem, locale),
-                              source: itemSourceName(previewItem),
-                            })
-                          : undefined
-                      "
-                      class="item-dialog-cover-link"
+                    <ToolbarTooltip
+                      v-slot="{ describedby }"
+                      :text="previewItem ? t(itemSourceTooltip(previewItem)) : ''"
+                      :disabled="!editSourceUrl"
+                      class="cover-tooltip item-dialog-cover-tooltip"
                     >
-                      <FadingCover
-                        mode="out-in"
-                        image-class="item-dialog-poster"
-                        :src="editPosterUrl"
-                        :alt="previewItem ? displayItemName(previewItem, locale) : ''"
-                        :width="120"
-                        :height="180"
-                        @error="
-                          (source) => {
-                            if (source === editPosterUrl) posterFailed = true
-                          }
+                      <component
+                        :is="editSourceUrl ? 'a' : 'span'"
+                        :aria-describedby="describedby"
+                        :href="editSourceUrl"
+                        :target="editSourceUrl ? '_blank' : undefined"
+                        :rel="editSourceUrl ? 'noopener noreferrer' : undefined"
+                        :aria-label="
+                          previewItem && editSourceUrl
+                            ? t('sourceMetadata.openSource', {
+                                name: displayItemName(previewItem, locale),
+                                source: itemSourceName(previewItem),
+                              })
+                            : undefined
                         "
-                      />
-                    </component>
-                  </ToolbarTooltip>
+                        class="item-dialog-cover-link"
+                      >
+                        <FadingCover
+                          mode="out-in"
+                          image-class="item-dialog-poster"
+                          :src="editPosterUrl"
+                          :alt="previewItem ? displayItemName(previewItem, locale) : ''"
+                          :width="120"
+                          :height="180"
+                          @error="
+                            (source) => {
+                              if (source === editPosterUrl) posterFailed = true
+                            }
+                          "
+                        />
+                      </component>
+                    </ToolbarTooltip>
+                  </CoverPreview>
                   <Transition name="details-fade" mode="out-in">
                     <BookDetails v-if="item?.book" :book="item.book" />
                     <MusicDetails
@@ -900,6 +916,11 @@ function reportError(message: string, params: Record<string, string> = {}) {
                               @click="selectRelated(entry.id)"
                             >
                               {{ displayItemName(entry, locale) }}
+                              <small
+                                v-if="entry.mediaType === 6 && entry.book?.seriesNumber != null"
+                              >
+                                · {{ t('books.seriesPart', { number: entry.book.seriesNumber }) }}
+                              </small>
                             </button>
                           </div>
                         </TransitionGroup>
@@ -1046,6 +1067,10 @@ function reportError(message: string, params: Record<string, string> = {}) {
                         :current="item?.manualGroups"
                         :provider-groups="item?.sourceMetadata?.groups"
                         :session-key="`${open}:${item?.id ?? 'new'}`"
+                      />
+                      <BookSeriesNumberField
+                        v-if="form.MediaType === 6 && !addingVersion"
+                        v-model="book.seriesNumber"
                       />
                       <MediaCollectionContents
                         v-if="hasMediaFormat && isCollection && !addingVersion"

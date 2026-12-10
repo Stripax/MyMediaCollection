@@ -176,6 +176,43 @@ describe('Language selector', () => {
     ).toBe('5')
   })
 
+  it('persists the character change speed across visits, including zero, and resets it to 50%', async () => {
+    localStorage.setItem('mmc-theme', 'black')
+    let app = await mountApp()
+    let settings = await openSettings(app)
+    const slider = () => settings.get('input[name="MatrixRainCharacterSpeed"]')
+    expect(slider().element).toHaveProperty('value', '50')
+    expect(slider().attributes('min')).toBe('0')
+    expect(slider().attributes('max')).toBe('100')
+    await slider().setValue(100)
+    expect(localStorage.getItem('mmc-matrix-rain-character-speed')).toBe('100')
+    app.unmount()
+    app = await mountApp()
+    settings = await openSettings(app)
+    expect(slider().element).toHaveProperty('value', '100')
+    await slider().setValue(0)
+    app.unmount()
+    app = await mountApp()
+    settings = await openSettings(app)
+    expect(slider().element).toHaveProperty('value', '0')
+    await settings.get('.matrix-rain-reset').trigger('click')
+    expect(slider().element).toHaveProperty('value', '50')
+    expect(localStorage.getItem('mmc-matrix-rain-character-speed')).toBe('50')
+  })
+
+  it.each(['invalid', '-1', '101'])(
+    'falls back to 50%% for an invalid character change speed (%s)',
+    async (stored) => {
+      localStorage.setItem('mmc-theme', 'black')
+      localStorage.setItem('mmc-matrix-rain-character-speed', stored)
+      const settings = await openSettings(await mountApp())
+      expect(settings.get('input[name="MatrixRainCharacterSpeed"]').element).toHaveProperty(
+        'value',
+        '50',
+      )
+    },
+  )
+
   it('uses the current rain speed and brightness as defaults and updates them live', async () => {
     localStorage.setItem('mmc-theme', 'black')
     const app = await mountApp()

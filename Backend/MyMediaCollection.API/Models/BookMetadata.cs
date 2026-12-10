@@ -3,6 +3,7 @@ namespace MyMediaCollection.API.Models;
 
 public sealed record BookMetadata
 {
+    [Range(1, 1000000)] public int? SeriesNumber { get; init; }
     [StringLength(100)] public string? GooglebooksId { get; init; }
     [StringLength(300)] public string Title { get; init; } = "";
     [StringLength(500)] public string Subtitle { get; init; } = "";

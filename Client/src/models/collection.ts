@@ -177,6 +177,7 @@ export function versionFormats(version: CollectionVersion): (number | null)[] {
 }
 
 export interface CollectionItem {
+  loans?: import('./loans').LoanEntry[] | null
   book?: import('./books').BookMetadata | null
   music?: import('./music').MusicMetadata | null
   userRating?: number | null

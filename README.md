@@ -204,9 +204,29 @@ already migrated databases. There are no automatic startup migrations. Google
 Books data follows the provider's terms, separately from the source code license.
 Reference: [Google Books API](https://developers.google.com/books/docs/v1/using).
 
+### Loans / Lainalista
+
+The toolbar loan list records a borrower and a server-generated loan timestamp
+for a physical copy already in the collection. Select its format or platform if
+the title has several versions. Digital games, digital music, e-books and
+audiobooks are excluded; only hardcover and paperback book formats can be lent.
+Each copy has at most one active loan. Marking it returned clears its hand icon
+in the collection table. Returned records remain in the database with ReturnedAt;
+UserId is reserved for future accounts. Active loans prevent changing the lent
+copy's format/platform or removing that version. Deleting a title hides its loans;
+undoing that deletion restores them, and permanent deletion removes them.
+
+Apply migration **029** with a verified backup (the helper performs both steps):
+
+```powershell
+node scripts/migrate-loans.mjs "Backend/MyMediaCollection.API/Data/MyMediaCollection.db"
+```
+
 Books can be linked to a **Book series / Kirjasarja** during manual entry,
 Google Books import or editing. Search existing series or create a new one;
 series are stored locally, separately from movie and game franchises. The series
+volume number is optional and editable for both manual and imported books. The
+series dialog sorts numbered books numerically, with unnumbered books last. The
 tag filters the table, and the series information button opens the books in your
 collection. Migration **028** extends the existing local series table while
 preserving series IDs and memberships. Apply it after migration 027 (the helper

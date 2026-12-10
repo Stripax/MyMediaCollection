@@ -1,4 +1,11 @@
 {
+  "coverPreview": {
+    "open": "View larger image",
+    "tooltip": "View the larger cover image in a separate dialog",
+    "title": "Cover image",
+    "description": "Enlarged cover image. Close to return to the form.",
+    "error": "The image could not be loaded."
+  },
   "homeTooltip": "Back to home",
   "appSettings": {
     "title": "Settings",
@@ -11,7 +18,7 @@
     "noDefault": "No default",
     "rainHint": "Code rain settings are available in Black mode.",
     "close": "Close",
-    "defaultMusicFormat": "Default music format",
+    "defaultMusicFormat": "Default format (music)",
     "defaultBookFormat": "Default format (books)"
   },
   "tagFilters": {
@@ -35,6 +42,7 @@
   },
   "ratings": {
     "providerShort": "Online",
+    "sourceTooltip": "Provider rating: {source}",
     "sortProviderDescending": "Online rating: highest first",
     "sortProviderAscending": "Online rating: lowest first",
     "sortProviderDefault": "Online rating: restore default order",
@@ -399,6 +407,7 @@
     "matrixRainBrightness": "Brightness",
     "matrixRainReset": "Restore defaults",
     "matrixRainDensity": "Text amount",
+    "matrixRainCharacterSpeed": "Character change speed",
     "loginUnavailable": "Login has not been implemented in this demo version."
   },
   "settings": "Application settings",
@@ -743,6 +752,36 @@
       "12": "Paperback",
       "13": "E-book",
       "14": "Audiobook"
-    }
+    },
+    "seriesNumber": "Book series volume number",
+    "seriesPart": "Volume {number}"
+  },
+  "loans": {
+    "title": "Loan list",
+    "filter": "Loans",
+    "onlyLoaned": "Items on loan",
+    "tooltip": "Open loan list",
+    "itemTooltip": "This item is on loan -- {borrower}",
+    "description": "Record a physical copy from your collection as lent out and enter the borrower. Mark the loan as returned when you get it back.",
+    "search": "Search your collection",
+    "searchChoose": "Search or select an item from your collection",
+    "item": "Item to lend",
+    "choose": "Select a physical item",
+    "version": "Format / platform",
+    "borrower": "Borrower",
+    "add": "Add to loan list",
+    "createdAt": "Lent on",
+    "markReturned": "Mark as returned",
+    "loading": "Loading loans and collection…",
+    "empty": "No active loans.",
+    "noAvailable": "No available physical copies match your search.",
+    "loadError": "The loan list could not be loaded. Close the dialog and try again.",
+    "saveError": "The loan could not be saved. Check the details and try again.",
+    "returnError": "The return could not be saved. Please try again.",
+    "alreadyLent": "The selected copy is already on loan.",
+    "activeError": "Mark the loan as returned before changing or removing the lent copy's format or platform.",
+    "physicalOnly": "Only physical copies can be lent.",
+    "saved": "{name} was added to the loan list.",
+    "returned": "{name} was marked as returned."
   }
 }

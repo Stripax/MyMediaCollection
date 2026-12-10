@@ -20,7 +20,7 @@ function editFromSnackbar(id: number, trigger: HTMLElement, noticeId: number) {
 }
 const theme = ref('light')
 const matrixRain = ref(true)
-const rainSettings = ref({ speed: 100, brightness: 55, density: 100 })
+const rainSettings = ref({ speed: 100, brightness: 55, density: 100, characterSpeed: 50 })
 const selectedCategory = computed(() => (route.params.category || 'all') as CollectionCategory)
 
 function openCollection(category: CollectionCategory) {

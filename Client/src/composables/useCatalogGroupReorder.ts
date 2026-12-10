@@ -5,6 +5,7 @@ export function useCatalogGroupReorder<T>(
   source: () => T[],
   key: () => string | null,
   identify: (item: T) => number,
+  compare?: (a: T, b: T) => number,
 ) {
   const items = ref<T[]>([]) as import('vue').Ref<T[]>
   let currentKey: string | null = null
@@ -41,8 +42,9 @@ export function useCatalogGroupReorder<T>(
       const rank = new Map(order.map((id, index) => [id, index]))
       items.value = [...entries].sort(
         (a, b) =>
+          (compare?.(a, b) ?? 0) ||
           (rank.get(identify(a)) ?? Number.MAX_SAFE_INTEGER) -
-          (rank.get(identify(b)) ?? Number.MAX_SAFE_INTEGER),
+            (rank.get(identify(b)) ?? Number.MAX_SAFE_INTEGER),
       )
       reorder.end()
     },
