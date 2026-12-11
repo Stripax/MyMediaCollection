@@ -13,12 +13,14 @@ import WishlistDialog from './WishlistDialog.vue'
 import LoanListDialog from './LoanListDialog.vue'
 import { loadItemNameLanguage } from '../composables/useItemNameLanguage'
 import { loadItemDescriptionLanguage } from '../composables/useItemDescriptionLanguage'
+import { loadTagSettings } from '../composables/useTagSettings'
 
 // Saved choices take precedence over the device defaults.
 const { t, locale: language } = useI18n({ useScope: 'global' })
 const brandIcon = `${import.meta.env.BASE_URL}favicon.svg`
 loadItemNameLanguage()
 loadItemDescriptionLanguage()
+loadTagSettings()
 const emit = defineEmits<{
   'theme-change': [theme: string]
   'matrix-rain-change': [enabled: boolean]

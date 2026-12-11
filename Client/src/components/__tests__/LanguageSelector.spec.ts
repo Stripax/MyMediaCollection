@@ -4,6 +4,7 @@ import { createI18n } from 'vue-i18n'
 import { createMemoryHistory } from 'vue-router'
 import { createAppRouter } from '../../router'
 import App from '../../App.vue'
+import { useSnackbar } from '../../composables/useSnackbar'
 import en from '../../lang/en.json'
 import fi from '../../lang/fi.json'
 import finnishFlag from '../../assets/flags/fi.svg'
@@ -34,6 +35,14 @@ async function openSettings(app: VueWrapper) {
   return new DOMWrapper(document.querySelector<HTMLElement>('.app-settings-dialog')!)
 }
 
+async function confirmReset(settings: DOMWrapper<Element>) {
+  await settings.get('.matrix-rain-reset').trigger('click')
+  await flushPromises()
+  const confirmation = new DOMWrapper(document.querySelector('.settings-reset-dialog')!)
+  await confirmation.get('.settings-reset-confirm').trigger('click')
+  await flushPromises()
+}
+
 beforeEach(() => {
   vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-US'])
   vi.spyOn(navigator, 'language', 'get').mockReturnValue('en-US')
@@ -48,6 +57,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  useSnackbar().dismiss()
   wrapper?.unmount()
   document.body.innerHTML = ''
   localStorage.clear()
@@ -59,6 +69,152 @@ afterEach(() => {
 })
 
 describe('Language selector', () => {
+  it('opens and reopens settings without focusing a help icon or showing its tooltip', async () => {
+    const app = await mountApp()
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const settings = await openSettings(app)
+      await vi.waitFor(() => expect(document.activeElement).toBe(settings.element))
+      expect(document.querySelector('[role="tooltip"]')).toBeNull()
+      const help = settings.get('.app-settings-help-tooltip')
+      await help.trigger('mouseenter')
+      expect(new DOMWrapper(document.body).get('[role="tooltip"]').text()).toBe(
+        en.appSettings.nameLanguageHelp,
+      )
+      await help.trigger('mouseleave')
+      await settings.get('.item-dialog-cancel').trigger('click')
+      await vi.waitFor(() => expect(document.activeElement).toBe(app.get('.theme-trigger').element))
+    }
+  })
+
+  it.each(['light', 'dark', 'black'])(
+    'restores all settings and persists the defaults in the %s theme',
+    async (theme) => {
+      const stored = {
+        'mmc-language': 'fi',
+        'mmc-theme': theme,
+        'mmc-item-name-language': 'en',
+        'mmc-item-description-language': 'fi',
+        'mmc-genre-tag-limit': 'all',
+        'mmc-artist-tag-limit': '0',
+        'mmc-default-media-format': '3',
+        'mmc-default-game-platform': '18',
+        'mmc-default-game-is-physical': 'true',
+        'mmc-default-board-game-format': '5',
+        'mmc-default-music-format': '9',
+        'mmc-default-book-format': '14',
+        'mmc-matrix-rain': 'false',
+        'mmc-matrix-rain-speed': '175',
+        'mmc-matrix-rain-brightness': '90',
+        'mmc-matrix-rain-density': '300',
+        'mmc-matrix-rain-character-speed': '0',
+      }
+      for (const [key, value] of Object.entries(stored)) localStorage.setItem(key, value)
+      let app = await mountApp()
+      let settings = await openSettings(app)
+      expect(
+        settings.get('.matrix-rain-reset').element.closest('.item-dialog-actions'),
+      ).not.toBeNull()
+      await settings.get('.matrix-rain-reset').trigger('click')
+      await flushPromises()
+      let confirmation = new DOMWrapper(document.querySelector('.settings-reset-dialog')!)
+      expect(confirmation.get('.item-dialog-title').text()).toBe(fi.appSettings.resetTitle)
+      expect(confirmation.text()).toContain(fi.appSettings.resetDescription)
+      expect(localStorage.getItem('mmc-genre-tag-limit')).toBe('all')
+      await confirmation.get('.item-dialog-cancel').trigger('click')
+      await flushPromises()
+      expect(localStorage.getItem('mmc-genre-tag-limit')).toBe('all')
+      expect(useSnackbar().notice.value).toBeNull()
+      expect(settings.element.closest('.item-dialog-layer')!.getAttribute('aria-hidden')).toBe(
+        'false',
+      )
+      await settings.get('.matrix-rain-reset').trigger('click')
+      await flushPromises()
+      confirmation = new DOMWrapper(document.querySelector('.settings-reset-dialog')!)
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      )
+      const outside = new DOMWrapper(confirmation.element.closest('.item-dialog-positioner')!)
+      await outside.trigger('pointerdown', { button: 0, pointerType: 'mouse' })
+      await outside.trigger('pointerup', { button: 0, pointerType: 'mouse' })
+      await outside.trigger('click')
+      await vi.waitFor(() => expect(document.querySelector('.settings-reset-dialog')).toBeNull())
+      expect(settings.attributes('data-state')).toBe('open')
+      expect(localStorage.getItem('mmc-genre-tag-limit')).toBe('all')
+      expect(useSnackbar().notice.value).toBeNull()
+      await confirmReset(settings)
+      expect(useSnackbar().notice.value).toMatchObject({
+        messageKey: 'appSettings.resetSuccess',
+        type: 'success',
+      })
+      expect(settings.get('.item-dialog-title').text()).toBe(fi.appSettings.title)
+      expect(new DOMWrapper(document.body).get('.snackbar--success .snackbar-message').text()).toBe(
+        fi.appSettings.resetSuccess,
+      )
+      const expected = {
+        'mmc-item-name-language': 'auto',
+        'mmc-item-description-language': 'auto',
+        'mmc-genre-tag-limit': '3',
+        'mmc-artist-tag-limit': 'release',
+        'mmc-default-media-format': '1',
+        'mmc-default-game-platform': '',
+        'mmc-default-game-is-physical': 'false',
+        'mmc-default-board-game-format': '4',
+        'mmc-default-music-format': '7',
+        'mmc-default-book-format': '11',
+        'mmc-matrix-rain': 'true',
+        'mmc-matrix-rain-speed': '100',
+        'mmc-matrix-rain-brightness': '55',
+        'mmc-matrix-rain-density': '100',
+        'mmc-matrix-rain-character-speed': '50',
+      }
+      for (const [key, value] of Object.entries(expected))
+        expect(localStorage.getItem(key), key).toBe(value)
+      const checkForm = () => {
+        expect(settings.get('select[name="ItemNameLanguage"]').element).toHaveProperty(
+          'value',
+          'auto',
+        )
+        expect(settings.get('select[name="ItemDescriptionLanguage"]').element).toHaveProperty(
+          'value',
+          'auto',
+        )
+        expect(settings.get('select[name="GenreTagMode"]').element).toHaveProperty(
+          'value',
+          'limited',
+        )
+        expect(settings.get('input[name="GenreTagCount"]').element).toHaveProperty('value', '3')
+        expect(settings.get('select[name="ArtistTagMode"]').element).toHaveProperty(
+          'value',
+          'release',
+        )
+        for (const [name, value] of Object.entries({
+          DefaultMediaFormat: '1',
+          DefaultGamePlatform: '',
+          DefaultGameCopyType: 'false',
+          DefaultBoardGameFormat: '4',
+          DefaultMusicFormat: '7',
+          DefaultBookFormat: '11',
+        })) {
+          expect(settings.get(`select[name="${name}"]`).element).toHaveProperty('value', value)
+        }
+        expect(localStorage.getItem('mmc-theme')).toBe(theme)
+        expect(localStorage.getItem('mmc-language')).toBe('fi')
+        if (theme === 'black') {
+          expect(settings.get('.matrix-rain-toggle').attributes('aria-checked')).toBe('true')
+          expect(settings.get('input[name="MatrixRainSpeed"]').element).toHaveProperty(
+            'value',
+            '100',
+          )
+        }
+      }
+      checkForm()
+      app.unmount()
+      app = await mountApp()
+      settings = await openSettings(app)
+      checkForm()
+    },
+  )
+
   it('changes and persists the item name language without changing the interface language', async () => {
     localStorage.setItem('mmc-language', 'fi')
     vi.stubGlobal(
@@ -263,7 +419,7 @@ describe('Language selector', () => {
     app = await mountApp()
     settings = await openSettings(app)
     expect(slider().element).toHaveProperty('value', '0')
-    await settings.get('.matrix-rain-reset').trigger('click')
+    await confirmReset(settings)
     expect(slider().element).toHaveProperty('value', '50')
     expect(localStorage.getItem('mmc-matrix-rain-character-speed')).toBe('50')
   })
@@ -347,6 +503,16 @@ describe('Language selector', () => {
         language === 'fi' ? fi.topBar.matrixRainReset : en.topBar.matrixRainReset,
       )
       await menu.get('.matrix-rain-reset').trigger('click')
+      await flushPromises()
+      const confirmation = new DOMWrapper(document.querySelector('.settings-reset-dialog')!)
+      expect(confirmation.get('.item-dialog-title').text()).toBe(
+        (language === 'fi' ? fi : en).appSettings.resetTitle,
+      )
+      await confirmation.get('.settings-reset-confirm').trigger('click')
+      await flushPromises()
+      expect(new DOMWrapper(document.body).get('.snackbar--success .snackbar-message').text()).toBe(
+        (language === 'fi' ? fi : en).appSettings.resetSuccess,
+      )
       expect((menu.get('input[name="MatrixRainDensity"]').element as HTMLInputElement).value).toBe(
         '100',
       )

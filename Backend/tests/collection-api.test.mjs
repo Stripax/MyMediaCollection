@@ -126,6 +126,9 @@ test('collection API stores and validates items in an isolated SQLite database',
       if(address.pathname.includes('/masters/')){response.end(JSON.stringify({id:1,year:1979}));return}
       const id=Number(address.pathname.split('/').at(-1))
       if(id===404){response.writeHead(404);response.end('{}');return}
+      if(id===105 || id===106) {
+        response.end(JSON.stringify({id,title:id===105?'Collaboration':'Compilation',artists:id===105?[{id:11,name:'Alpha Artist',anv:'Alpha',join:'&'},{id:22,name:'Beta Artist',anv:'Beta'}]:[{id:194,name:'Various'}],formats:[{name:'CD'}],tracklist:[{position:'1',title:'Song A',artists:[{id:11,name:'Alpha Artist',anv:'Alpha'},{id:33,name:'Guest Artist',anv:'Guest'}]},{title:'Suite',type_:'index',sub_tracks:[{position:'2',title:'Song B',artists:[{id:22,name:'Beta Artist'}]}]}]}));return
+      }
       response.end(JSON.stringify({id,community: id===101 ? null : {rating: id===102 ? {average:0,count:0} : id===103 ? {average:6,count:7} : id===104 ? {average:'bad',count:3} : {average:4.25,count:12}},title:'Album',artists:[{name:'Artist'}],year:1999,master_id:1,country:'Finland',formats:[{name:'Vinyl',qty:'2',descriptions:['LP','Reissue']}],labels:[{name:'Label',catno:'CAT-1'}],genres:['Rock'],styles:['Prog Rock'],images:[{type:'primary',uri:'https://i.discogs.com/cover.jpg'}],tracklist:[{position:'A1',title:'Opening',duration:'3:01',type_:'track'},{title:'Suite',type_:'index',sub_tracks:[{position:'B1',title:'Part I',duration:'2:00',type_:'track'}]}]}));return
     }
     if (address.pathname.startsWith('/bgg/')) {
@@ -2414,6 +2417,40 @@ test('collection API stores and validates items in an isolated SQLite database',
     assert.equal((await post({name:'Invalid movie format',mediaType:1,mediaFormat:7})).status,400)
     assert.equal((await post({name:'Invalid track',mediaType:5,mediaFormat:7,music:{tracklist:[{title:''}]}})).status,400)
   })
+  await t.test('stores separate Discogs release and track artists, uses VA and backfills legacy credits without overwriting user data',async()=>{
+    const endpoint=url.replace('/collection','/discogs')
+    const imported=await fetch(endpoint+'/import',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({discogsId:105,item:{name:'Custom collaboration name',mediaType:5,mediaFormat:7,info:'User notes'}})})
+    assert.equal(imported.status,201)
+    const item=await imported.json()
+    assert.equal(item.music.artist,'Alpha & Beta')
+    assert.deepEqual(item.music.artists.map(artist=>[artist.discogsId,artist.name,artist.nameVariation,artist.join]),[[11,'Alpha Artist','Alpha','&'],[22,'Beta Artist','Beta','']])
+    assert.deepEqual(item.music.tracklist[0].artists.map(artist=>artist.discogsId),[11,33])
+    assert.equal(item.music.tracklist.at(-1).artists[0].discogsId,22)
+    const compilation=await(await fetch(endpoint+'/details?discogsId=106')).json()
+    assert.equal(compilation.artist,'VA')
+    assert.equal(compilation.artists[0].discogsId,194)
+    assert.equal(compilation.artists[0].name,'Various')
+    assert.deepEqual(compilation.tracklist[0].artists.map(artist=>artist.discogsId),[11,33])
+    const stored=database.prepare('SELECT MusicJson,UpdatedAt FROM Collection WHERE Id=?').get(item.id)
+    const legacy=JSON.parse(stored.MusicJson)
+    delete legacy.Artists
+    legacy.Title='Original saved provider title'
+    for (const track of legacy.Tracklist) delete track.Artists
+    database.prepare('UPDATE Collection SET MusicJson=? WHERE Id=?').run(JSON.stringify(legacy),item.id)
+    const refreshed=(await(await fetch(url)).json()).find(entry=>entry.id===item.id)
+    assert.equal(refreshed.name,'Custom collaboration name')
+    assert.equal(refreshed.info,'User notes')
+    assert.equal(refreshed.music.title,'Original saved provider title')
+    assert.deepEqual(refreshed.music.artists,item.music.artists)
+    assert.deepEqual(refreshed.music.tracklist[0].artists,item.music.tracklist[0].artists)
+    assert.equal(database.prepare('SELECT UpdatedAt FROM Collection WHERE Id=?').get(item.id).UpdatedAt,stored.UpdatedAt)
+    const update=await fetch(`${url}/${item.id}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:'Renamed again',mediaType:5,mediaFormat:7,music:{artist:'Forged',artists:[{name:'Fake artist',discogsId:999}]}})})
+    assert.equal(update.status,200)
+    assert.deepEqual((await update.json()).music.artists,item.music.artists)
+    for(const artists of [[null],[{name:''}],[{name:'Name',discogsId:-1}]])
+      assert.equal((await post({name:'Invalid artist',mediaType:5,mediaFormat:7,music:{artists}})).status,400)
+  })
+
   await t.test('recognizes plain and formatted ISBN-13/ISBN-10 searches without changing title or advanced searches', async () => {
     const endpoint=url.replace('/collection','/googlebooks')+'/search?query='
     const before=booksRequests.length

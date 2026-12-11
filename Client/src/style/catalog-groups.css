@@ -5,7 +5,7 @@
   margin-top: 0.375rem;
 }
 .catalog-group-badge {
-  --group-color: var(--theme-tag-cyan);
+  --group-color: var(--theme-tag-series);
   max-width: 100%;
   overflow-wrap: anywhere;
   min-height: 0;
@@ -19,11 +19,6 @@
   line-height: 1.4;
   text-align: left;
   transition: background-color var(--interaction-color-duration, 200ms) ease;
-}
-.catalog-group-badge[data-source='IGDB'],
-.catalog-group-badge[data-source='LOCAL'],
-.catalog-group-badge[data-source='TV'] {
-  --group-color: var(--theme-tag-purple);
 }
 .catalog-group-badges > .toolbar-tooltip {
   min-width: 0;

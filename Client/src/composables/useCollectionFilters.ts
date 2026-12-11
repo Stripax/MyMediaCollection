@@ -2,7 +2,7 @@ import { computed, reactive, watch } from 'vue'
 import { catalogGroupKey, itemCatalogGroups } from '../models/catalogGroups'
 import { itemClassificationTerms, type ClassificationKind } from '../models/classifications'
 import { baseGameFilterKey } from '../models/baseGameFilter'
-import { musicArtistKey } from '../models/music'
+import { musicMatchesArtist } from '../models/music'
 import {
   boardGameKind,
   boardGameParents,
@@ -80,10 +80,7 @@ export function useCollectionFilters(category: () => CollectionCategory) {
   }
 
   function matches(item: CollectionItem) {
-    if (
-      filters.artist &&
-      (item.mediaType !== 5 || musicArtistKey(item.music?.artist) !== filters.artist)
-    )
+    if (filters.artist && (item.mediaType !== 5 || !musicMatchesArtist(item.music, filters.artist)))
       return false
     if (
       filters.baseGame &&

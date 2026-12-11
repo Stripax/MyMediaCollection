@@ -132,6 +132,19 @@ panel, and combine with text, genre and format filters. Artist matching ignores
 letter case and extra whitespace. Existing music items use this display immediately
 without changing stored names or migrating the database.
 
+Discogs release artists and each track's artists are also stored separately in
+MusicJson, with artist IDs, canonical names, credited name variations and join
+text. Each distinct artist has its own tag; filtering uses the Discogs artist ID
+when available, so credited name variations match the same artist. Search covers
+both canonical and credited names, including track performers. Various Artists
+releases use **VA** as the release artist; individual track performers remain
+separate credits and tags. Track-only tags identify their scope in the tooltip.
+Existing Discogs items with missing structured credits are enriched when the
+collection is loaded and credentials are configured. This preserves custom item
+names, saved provider titles, notes, ratings and timestamps. Failed requests can
+be retried later, and legacy/manual artist text remains usable without guessing
+how to split artist names. No database schema migration is required.
+
 Different Discogs release IDs remain separate entries, even for the same album;
 adding the same release twice is rejected. Imported metadata is fetched by the
 backend and retained when personal details are edited. Manual music details and

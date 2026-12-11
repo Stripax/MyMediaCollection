@@ -58,6 +58,9 @@ public sealed class CreateCollectionItemRequest : IValidatableObject
             yield return new ValidationResult("Music details require the music category.", [nameof(Music)]);
         if (Music?.Genres?.Any(genre => string.IsNullOrWhiteSpace(genre) || genre.Length > 200) == true || Music?.Tracklist?.Any(track => track is null || string.IsNullOrWhiteSpace(track.Title)) == true)
             yield return new ValidationResult("Enter valid music genres and tracks.", [nameof(Music)]);
+        if (Music?.Artists?.Any(artist => artist is null || string.IsNullOrWhiteSpace(artist.Name)) == true ||
+            Music?.Tracklist?.Any(track => track?.Artists?.Any(artist => artist is null || string.IsNullOrWhiteSpace(artist.Name)) == true) == true)
+            yield return new ValidationResult("Enter valid music artists.", [nameof(Music)]);
         if (UserRating is double rating && (!double.IsFinite(rating) || rating * 2 != Math.Truncate(rating * 2)))
             yield return new ValidationResult("Choose a rating from 1 to 5 in half-star steps.", [nameof(UserRating)]);
         if (UserRating.HasValue && ClearUserRating == true)

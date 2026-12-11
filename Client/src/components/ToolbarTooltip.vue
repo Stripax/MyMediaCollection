@@ -1,7 +1,12 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, useId } from 'vue'
 
-const props = defineProps<{ text: string; disabled?: boolean; portal?: boolean }>()
+const props = defineProps<{
+  text: string
+  disabled?: boolean
+  portal?: boolean
+  showOnFocus?: boolean
+}>()
 const id = useId()
 const visible = ref(false)
 const host = ref<HTMLElement | null>(null)
@@ -43,6 +48,8 @@ onBeforeUnmount(() => {
     class="toolbar-tooltip"
     @mouseenter="show"
     @mouseleave="visible = false"
+    @focusin="props.showOnFocus && show()"
+    @focusout="props.showOnFocus && (visible = false)"
     @keydown.esc="visible = false"
     @click="visible = false"
   >
@@ -56,7 +63,7 @@ onBeforeUnmount(() => {
           :style="portal ? position : undefined"
           role="tooltip"
         >
-          {{ text }}
+          <slot name="content">{{ text }}</slot>
         </span>
       </Transition>
     </Teleport>

@@ -38,8 +38,10 @@ import { useLoanList } from '../composables/useLoanList'
 import ToolbarIcon from './ToolbarIcon.vue'
 import CollectionRatings from './CollectionRatings.vue'
 import CollectionTagScroller from './CollectionTagScroller.vue'
+import HiddenTagSummary from './HiddenTagSummary.vue'
 import GenreBadges from './GenreBadges.vue'
-import { musicArtistKey } from '../models/music'
+import { musicArtistTerms } from '../models/music'
+import { visibleArtistTags } from '../composables/useTagSettings'
 import { classificationOptions } from '../models/classifications'
 import { catalogGroupKey, itemCatalogGroups, type CatalogGroup } from '../models/catalogGroups'
 import IgdbImportDialog from './IgdbImportDialog.vue'
@@ -186,8 +188,10 @@ const availableArtists = computed(() =>
   [
     ...new Map(
       props.items
-        .filter((item) => item.mediaType === 5 && item.music?.artist.trim())
-        .map((item) => [musicArtistKey(item.music!.artist), item.music!.artist.trim()]),
+        .filter((item) => item.mediaType === 5)
+        .flatMap((item) =>
+          musicArtistTerms(item.music).map((artist) => [artist.value, artist.label] as const),
+        ),
     ),
   ]
     .map(([value, label]) => ({ value, label }))
@@ -900,14 +904,26 @@ function finishRowLeave(element: Element) {
                       :filters="filters"
                       @select="toggleTag"
                     />
-                    <FilterTag
-                      v-if="item.mediaType === 5 && item.music?.artist.trim()"
-                      class="music-artist-badge"
-                      :name="item.music.artist.trim()"
-                      :aria-label="`${t('music.artist')}: ${item.music.artist.trim()}`"
-                      :selected="filters.artist === musicArtistKey(item.music.artist)"
-                      @select="toggleTag('artist', musicArtistKey(item.music.artist))"
-                    />
+                    <template v-if="item.mediaType === 5">
+                      <FilterTag
+                        v-for="artist in visibleArtistTags(item.music)"
+                        :key="artist.value"
+                        class="music-artist-badge"
+                        :name="artist.label"
+                        :data-artist="artist.value"
+                        :data-artist-scope="artist.trackOnly ? 'track' : 'release'"
+                        :aria-label="`${t(artist.trackOnly ? 'music.trackArtist' : 'music.artist')}: ${artist.label}`"
+                        :tooltip="
+                          filters.artist === artist.value
+                            ? t('music.clearArtist')
+                            : t(artist.trackOnly ? 'music.showTrackArtist' : 'music.showArtist', {
+                                name: artist.label,
+                              })
+                        "
+                        :selected="filters.artist === artist.value"
+                        @select="toggleTag('artist', artist.value)"
+                      />
+                    </template>
                     <div v-if="item.mediaType === 3" class="collection-platform-badges">
                       <GamePlatformBadge
                         v-for="version in itemVersions(item)"
@@ -1041,6 +1057,7 @@ function finishRowLeave(element: Element) {
                         </span>
                       </template>
                     </div>
+                    <HiddenTagSummary :item="item" />
                   </CollectionTagScroller>
                 </div>
               </div>

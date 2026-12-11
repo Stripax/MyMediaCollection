@@ -184,6 +184,80 @@ it('orders book series numerically before saved drag order, with unnumbered book
   expect(order()).toEqual(['4', '2', '1', '3'])
 })
 
+it.each([
+  { name: 'Book title', subtitle: ' Subtitle ', expected: 'Book title: Subtitle' },
+  { name: 'Book title: Subtitle', subtitle: 'Subtitle', expected: 'Book title: Subtitle' },
+  { name: 'Book title', subtitle: '', expected: 'Book title' },
+  { name: 'Custom title', subtitle: 'Subtitle', expected: 'Custom title' },
+])(
+  'prefills the book edit name as $expected and saves it without changing provider metadata',
+  async ({ name, subtitle, expected }) => {
+    const item = {
+      id: 42,
+      name,
+      mediaType: 6,
+      mediaFormat: 11,
+      info: null,
+      book: { ...book, subtitle },
+    }
+    const request = vi.fn().mockResolvedValue(json({ ...item, name: expected }))
+    vi.stubGlobal('fetch', request)
+    wrapper = mount(CollectionItemDialog, {
+      props: { item },
+      attachTo: document.body,
+      global: { plugins: plugins() },
+    })
+    await wrapper.get('.collection-edit-button').trigger('click')
+    await flushPromises()
+    const dialog = new DOMWrapper(document.querySelector('.item-dialog-edit')!)
+    expect(dialog.get('input[name="Name"]').element).toHaveProperty('value', expected)
+    await dialog.get('form').trigger('submit')
+    await flushPromises()
+    const saved = request.mock.calls.find(([url]) => url === '/api/collection/42')!
+    expect(JSON.parse(saved[1].body).Name).toBe(expected)
+    expect(item.book.title).toBe('Book title')
+    expect(item.book.subtitle).toBe(subtitle)
+  },
+)
+
+it.each(['fi', 'en'])(
+  'finds older and renamed books by subtitle in %s without changing their names',
+  async (locale) => {
+    const items = [
+      { id: 1, name: book.title, mediaType: 6, mediaFormat: 11, info: null, book },
+      { id: 2, name: 'Custom name', mediaType: 6, mediaFormat: 12, info: null, book },
+      {
+        id: 3,
+        name: 'Another book',
+        mediaType: 6,
+        mediaFormat: 11,
+        info: null,
+        book: { ...book, subtitle: '' },
+      },
+    ]
+    wrapper = mount(CollectionTable, {
+      props: { items, category: 'books', loading: false, error: false },
+      global: {
+        plugins: [createI18n({ legacy: false, locale, messages: { fi, en } })],
+        stubs: { transition: true, 'transition-group': false },
+      },
+    })
+    const ids = () =>
+      wrapper!
+        .findAll('tbody tr[data-item-id]:not([aria-hidden="true"])')
+        .map((row) => row.attributes('data-item-id'))
+    const search = wrapper.get('input[type="search"]')
+    await search.setValue('sUbTiTlE')
+    expect(ids()).toEqual(['1', '2'])
+    await search.setValue('Book title: Subtitle')
+    expect(ids()).toEqual(['1', '2'])
+    await wrapper.get('.collection-filters-toggle').trigger('click')
+    await wrapper.get('select[name="FilterFormat"]').setValue('11')
+    expect(ids()).toEqual(['1'])
+    expect(items.map((item) => item.name)).toEqual(['Book title', 'Custom name', 'Another book'])
+  },
+)
+
 it('adds a manual book using book formats and author/ISBN details', async () => {
   const request = vi.fn().mockResolvedValue(json({ id: 42, name: 'My book', mediaType: 6 }))
   vi.stubGlobal('fetch', request)
@@ -220,14 +294,21 @@ it('adds a manual book using book formats and author/ISBN details', async () => 
     ManualGroups: [{ name: 'My book series' }],
   })
 })
-it.each([false, true])(
-  'searches and saves books using the existing form style (wishlist %s)',
-  async (wishlist) => {
+it.each([
+  { wishlist: false, subtitle: 'Subtitle' },
+  { wishlist: true, subtitle: 'Subtitle' },
+  { wishlist: false, subtitle: '' },
+  { wishlist: true, subtitle: '   ' },
+])(
+  'searches and saves books using the existing form style ($wishlist, subtitle "$subtitle")',
+  async ({ wishlist, subtitle }) => {
+    const selectedBook = { ...book, subtitle }
+    const expectedName = subtitle.trim() ? `Book title: ${subtitle.trim()}` : 'Book title'
     const request = vi.fn(async (url: string, _options?: RequestInit) =>
       url.includes('/search?')
         ? json({ results: [book], page: 1, hasNextPage: false })
         : url.includes('/details?')
-          ? json(book)
+          ? json(selectedBook)
           : url === '/api/wishlist' || url === '/api/collection'
             ? json([])
             : json({ id: 42 }),
@@ -246,6 +327,8 @@ it.each([false, true])(
     await flushPromises()
     await dialog.get('.tmdb-result').trigger('click')
     await flushPromises()
+    expect(dialog.get('input[name="Name"]').element).toHaveProperty('value', expectedName)
+    if (!subtitle.trim()) await dialog.get('input[name="Name"]').setValue('My custom title')
     expect(dialog.find('.book-details').exists()).toBe(!wishlist)
     expect(dialog.get('.books-preview a').attributes('href')).toBe(
       'https://books.google.com/books?id=book-A',
@@ -262,8 +345,10 @@ it.each([false, true])(
     expect(dialog.find('input[name="BookSeries"]').exists()).toBe(!wishlist)
     if (!wishlist) {
       await dialog.get('input[name="BookSeriesNumber"]').setValue('3')
-      ;(dialog.get('input[name="BookSeries"]').element as HTMLInputElement).focus()
-      await flushPromises()
+      await dialog.get('.movie-series-trigger').trigger('click')
+      await vi.waitFor(() =>
+        expect(document.activeElement).toBe(dialog.get('input[name="BookSeries"]').element),
+      )
       await dialog.get('input[name="BookSeries"]').setValue('Imported series')
       await flushPromises()
     }
@@ -278,8 +363,21 @@ it.each([false, true])(
     const body = JSON.parse((saved![1] as RequestInit).body as string)
     expect(body).toMatchObject(
       wishlist
-        ? { mediaType: 6, mediaFormat: 12, source: 'googlebooks', metadata: book }
-        : { googlebooksId: 'book-A', item: { mediaType: 6, mediaFormat: 12 } },
+        ? {
+            name: subtitle.trim() ? expectedName : 'My custom title',
+            mediaType: 6,
+            mediaFormat: 12,
+            source: 'googlebooks',
+            metadata: selectedBook,
+          }
+        : {
+            googlebooksId: 'book-A',
+            item: {
+              name: subtitle.trim() ? expectedName : 'My custom title',
+              mediaType: 6,
+              mediaFormat: 12,
+            },
+          },
     )
     if (!wishlist) {
       expect(body.item.manualGroups).toEqual([{ name: 'Imported series' }])

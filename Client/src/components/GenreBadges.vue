@@ -4,11 +4,14 @@ import { useI18n } from 'vue-i18n'
 import type { CollectionItem } from '../models/collection'
 import { itemClassificationTerms } from '../models/classifications'
 import FilterTag from './FilterTag.vue'
+import { visibleGenres } from '../composables/useTagSettings'
 import '../style/classifications.css'
 const props = defineProps<{ item: CollectionItem; selected?: string }>()
 const emit = defineEmits<{ select: [key: string] }>()
 const { t, locale } = useI18n({ useScope: 'global' })
-const genres = computed(() => itemClassificationTerms(props.item, 'genres', locale.value))
+const genres = computed(() =>
+  visibleGenres(itemClassificationTerms(props.item, 'genres', locale.value)),
+)
 </script>
 <template>
   <div v-if="genres.length" class="genre-badges">

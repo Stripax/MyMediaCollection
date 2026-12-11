@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
-import type { MusicMetadata } from '../models/music'
+import {
+  musicArtistLabel,
+  releaseArtists,
+  trackArtistNames,
+  type MusicMetadata,
+} from '../models/music'
 import SourceRatings from './SourceRatings.vue'
 defineProps<{ music: MusicMetadata }>()
 const { t } = useI18n({ useScope: 'global' })
@@ -9,6 +14,10 @@ const { t } = useI18n({ useScope: 'global' })
   <section class="source-details music-details">
     <h3>{{ t('music.releaseDetails') }}</h3>
     <dl>
+      <div v-if="music.discogsId" class="source-details-row source-name-row">
+        <dt>{{ t('sourceMetadata.name') }}</dt>
+        <dd>{{ music.title || t('sourceMetadata.unknown') }}</dd>
+      </div>
       <div
         v-for="field in [
           'artist',
@@ -23,7 +32,15 @@ const { t } = useI18n({ useScope: 'global' })
         class="source-details-row"
       >
         <dt>{{ t(`music.${field}`) }}</dt>
-        <dd>{{ music[field] || t('sourceMetadata.unknown') }}</dd>
+        <dd v-if="field === 'artist'">
+          <ul v-if="releaseArtists(music).length" class="music-credit-list">
+            <li v-for="(artist, index) in releaseArtists(music)" :key="artist.discogsId ?? index">
+              {{ musicArtistLabel(artist) }}
+            </li>
+          </ul>
+          <span v-else>{{ t('sourceMetadata.unknown') }}</span>
+        </dd>
+        <dd v-else>{{ music[field] || t('sourceMetadata.unknown') }}</dd>
       </div>
       <div v-if="music.genres?.length" class="source-details-row">
         <dt>{{ t('music.genres') }}</dt>
@@ -40,7 +57,8 @@ const { t } = useI18n({ useScope: 'global' })
       >
         <span>{{ track.position }}</span
         ><span
-          >{{ track.title }}<small v-if="track.artist"> — {{ track.artist }}</small></span
+          >{{ track.title
+          }}<small v-if="trackArtistNames(track)"> — {{ trackArtistNames(track) }}</small></span
         ><span>{{ track.duration }}</span>
       </li>
     </ol>

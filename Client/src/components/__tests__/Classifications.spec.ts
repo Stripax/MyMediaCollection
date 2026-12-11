@@ -86,7 +86,7 @@ const ids = () =>
 it('localizes details and falls back to provider names if a translation is missing', async () => {
   const i18n = createI18n({ legacy: false, locale: 'fi', messages: { fi, en } })
   wrapper = mount(SourceClassifications, { props: { metadata }, global: { plugins: [i18n] } })
-  expect(wrapper.text()).toContain('GenretToiminta, Tieteiselokuva')
+  expect(wrapper.text()).toContain('LajityypitToiminta, Tieteiselokuva')
   i18n.global.locale.value = 'en'
   await nextTick()
   expect(wrapper.text()).toContain('GenresAction, Science Fiction')
@@ -118,7 +118,7 @@ it.each(['fi', 'en'])(
     await action.trigger('mouseenter')
     const tooltip = document.body.querySelector('[role="tooltip"]')!
     expect(tooltip.textContent).toBe(
-      locale === 'fi' ? 'Näytä saman genren nimikkeet' : 'Show items of the same genre',
+      locale === 'fi' ? 'Näytä saman lajityypin nimikkeet' : 'Show items of the same genre',
     )
     expect(action.get('button').attributes('aria-describedby')).toBe(tooltip.id)
     await action.get('button').trigger('click')
@@ -127,13 +127,13 @@ it.each(['fi', 'en'])(
     expect(document.body.querySelector('[role="tooltip"]')).toBeNull()
     await action.trigger('mouseenter')
     expect(document.body.querySelector('[role="tooltip"]')?.textContent).toBe(
-      locale === 'fi' ? 'Poista genre-suodatus' : 'Remove genre filter',
+      locale === 'fi' ? 'Poista lajityyppisuodatus' : 'Remove genre filter',
     )
     await action.trigger('mouseleave')
     const otherGenre = wrapper.get('tr[data-item-id="1"]').findAll('.genre-tooltip')[1]!
     await otherGenre.trigger('mouseenter')
     expect(document.body.querySelector('[role="tooltip"]')?.textContent).toBe(
-      locale === 'fi' ? 'Näytä saman genren nimikkeet' : 'Show items of the same genre',
+      locale === 'fi' ? 'Näytä saman lajityypin nimikkeet' : 'Show items of the same genre',
     )
     await otherGenre.trigger('mouseleave')
     expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
@@ -157,7 +157,7 @@ it.each(['fi', 'en'])(
     expect(ids()).toEqual([1, 6])
     await wrapper.get('tr[data-item-id="1"] .genre-tooltip').trigger('mouseenter')
     expect(document.body.querySelector('[role="tooltip"]')?.textContent).toBe(
-      locale === 'fi' ? 'Näytä saman genren nimikkeet' : 'Show items of the same genre',
+      locale === 'fi' ? 'Näytä saman lajityypin nimikkeet' : 'Show items of the same genre',
     )
     await wrapper.get('tr[data-item-id="1"] .genre-tooltip').trigger('mouseleave')
     expect((wrapper.get('select[name="FilterCategory"]').element as HTMLSelectElement).value).toBe(

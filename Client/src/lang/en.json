@@ -8,6 +8,22 @@
   },
   "homeTooltip": "Back to home",
   "appSettings": {
+    "showSettings": "Show settings",
+    "hideSettings": "Hide settings",
+    "resetTitle": "Restore default settings?",
+    "resetDescription": "All settings in this window will be restored to their default values and saved in this browser. Do you want to continue?",
+    "resetSuccess": "Settings restored to their default values.",
+    "tags": "Table tags",
+    "genreTagCount": "Number of genre tags shown",
+    "allGenres": "All genre tags",
+    "genreTags": "Genre tags shown",
+    "limitGenres": "Choose number of genre tags",
+    "artistTags": "Artist tags shown",
+    "allReleaseArtists": "All release artists (default)",
+    "allArtists": "All artists, including track credits",
+    "limitArtists": "Choose number of artist tags",
+    "artistTagCount": "Number of artists shown (including track credits)",
+    "tagsHelp": "Zero hides the tags. Three genres are shown by default. Tag limits do not affect filters or artist search.",
     "title": "Settings",
     "savedAutomatically": "Settings are saved automatically in this browser.",
     "additionDefaults": "Defaults for new items",
@@ -29,6 +45,11 @@
     "close": "Close",
     "defaultMusicFormat": "Default format (music)",
     "defaultBookFormat": "Default format (books)"
+  },
+  "tagSummary": {
+    "label": "{count} hidden tags",
+    "genres": "Hidden genres",
+    "artists": "Hidden artists"
   },
   "tagFilters": {
     "apply": "Show items tagged {name}",
@@ -682,6 +703,10 @@
   "music": {
     "releaseDetails": "Release details",
     "artist": "Artist",
+    "trackArtist": "Track artist",
+    "showArtist": "Show items by {name}",
+    "showTrackArtist": "Track artist: {name}. Show items by this artist.",
+    "clearArtist": "Remove artist filter",
     "originalYear": "Original release year",
     "yearPublished": "Pressing release year",
     "formatDescription": "Release format",

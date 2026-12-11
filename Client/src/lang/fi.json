@@ -8,6 +8,22 @@
   },
   "homeTooltip": "Takaisin etusivulle",
   "appSettings": {
+    "showSettings": "Näytä asetukset",
+    "hideSettings": "Piilota asetukset",
+    "resetTitle": "Palautetaanko oletusasetukset?",
+    "resetDescription": "Kaikki tämän ikkunan asetukset palautetaan oletusarvoihin ja tallennetaan selaimeen. Haluatko jatkaa?",
+    "resetSuccess": "Asetukset palautettiin oletusarvoihin.",
+    "tags": "Taulukon tunnisteet",
+    "genreTagCount": "Näytettävien lajityyppitunnisteiden määrä",
+    "allGenres": "Kaikki lajityyppitunnisteet",
+    "genreTags": "Näytettävät lajityyppitunnisteet",
+    "limitGenres": "Valitse lajityyppitunnisteiden määrä",
+    "artistTags": "Näytettävät artistitunnisteet",
+    "allReleaseArtists": "Kaikki julkaisun artistit (oletus)",
+    "allArtists": "Kaikki artistit, myös kappalekohtaiset",
+    "limitArtists": "Valitse artistitunnisteiden määrä",
+    "artistTagCount": "Näytettävien artistien määrä (myös kappalekohtaiset)",
+    "tagsHelp": "Nolla piilottaa tunnisteet. Lajityyppejä näytetään oletuksena kolme. Määrärajoitus ei vaikuta suodattimiin tai artistihakuun.",
     "title": "Asetukset",
     "savedAutomatically": "Asetukset tallennetaan automaattisesti tähän selaimeen.",
     "additionDefaults": "Uusien nimikkeiden oletusvalinnat",
@@ -30,6 +46,11 @@
     "defaultMusicFormat": "Oletusformaatti (musiikki)",
     "defaultBookFormat": "Oletusformaatti (kirjat)"
   },
+  "tagSummary": {
+    "label": "{count} piilotettua tunnistetta",
+    "genres": "Piilotetut lajityypit",
+    "artists": "Piilotetut artistit"
+  },
   "tagFilters": {
     "apply": "Näytä tunnisteen {name} nimikkeet",
     "clear": "Poista tunnisteen {name} suodatus",
@@ -42,10 +63,10 @@
     }
   },
   "classifications": {
-    "genres": "Genret",
-    "genre": "Genre",
-    "showGenre": "Näytä saman genren nimikkeet",
-    "clearGenre": "Poista genre-suodatus",
+    "genres": "Lajityypit",
+    "genre": "Lajityyppi",
+    "showGenre": "Näytä saman lajityypin nimikkeet",
+    "clearGenre": "Poista lajityyppisuodatus",
     "topics": "Aihealueet",
     "mechanics": "Pelimekaniikat"
   },
@@ -211,7 +232,7 @@
     "digitalCopy": "Digitaalinen",
     "unknownCopy": "Ei tiedossa",
     "category": "Kategoria",
-    "browseTags": "Selaa tageja vetämällä tai nuolinäppäimillä",
+    "browseTags": "Selaa tunnisteita vetämällä tai nuolinäppäimillä",
     "showCategory": {
       "movies": "Näytä elokuvat",
       "tvSeries": "Näytä TV-sarjat",
@@ -682,13 +703,17 @@
   "music": {
     "releaseDetails": "Julkaisun tiedot",
     "artist": "Artisti",
+    "trackArtist": "Kappalekohtainen artisti",
+    "showArtist": "Näytä artistin {name} nimikkeet",
+    "showTrackArtist": "Kappalekohtainen artisti: {name}. Näytä artistin nimikkeet.",
+    "clearArtist": "Poista artistisuodatus",
     "originalYear": "Alkuperäinen julkaisuvuosi",
     "yearPublished": "Painoksen julkaisuvuosi",
     "formatDescription": "Painoksen formaatti",
     "label": "Levy-yhtiö",
     "catalogNumber": "Kataloginumero",
     "country": "Julkaisumaa",
-    "genres": "Genret ja tyylit",
+    "genres": "Lajityypit ja tyylit",
     "tracklist": "Kappalelista",
     "noTracks": "Kappalelistaa ei ole saatavilla.",
     "position": "Numero",

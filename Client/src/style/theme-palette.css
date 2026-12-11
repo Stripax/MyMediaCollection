@@ -22,6 +22,12 @@
   initial-value: #374151;
 }
 
+@property --theme-tag-series {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #9a3412;
+}
+
 @property --theme-tag-purple {
   syntax: '<color>';
   inherits: true;
@@ -148,6 +154,7 @@
   --theme-tag-red: #991b1b;
   --theme-tag-gray: #374151;
   --theme-tag-purple: #6b21a8;
+  --theme-tag-series: #9a3412;
   --theme-tag-slate: #475569;
   --theme-tag-cyan: #155e75;
   --theme-tag-pink: #9d174d;
@@ -173,6 +180,7 @@
     --theme-tag-red var(--theme-color-duration) var(--theme-color-easing),
     --theme-tag-gray var(--theme-color-duration) var(--theme-color-easing),
     --theme-tag-purple var(--theme-color-duration) var(--theme-color-easing),
+    --theme-tag-series var(--theme-color-duration) var(--theme-color-easing),
     --theme-tag-slate var(--theme-color-duration) var(--theme-color-easing),
     --theme-tag-cyan var(--theme-color-duration) var(--theme-color-easing),
     --theme-tag-pink var(--theme-color-duration) var(--theme-color-easing),
@@ -200,6 +208,7 @@
   --theme-tag-red: #fca5a5;
   --theme-tag-gray: #cbd5e1;
   --theme-tag-purple: #d8b4fe;
+  --theme-tag-series: #fdba74;
   --theme-tag-slate: #cbd5e1;
   --theme-tag-cyan: #67e8f9;
   --theme-tag-pink: #f9a8d4;

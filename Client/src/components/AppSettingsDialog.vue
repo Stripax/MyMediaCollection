@@ -1,11 +1,16 @@
 <script setup lang="ts">
 import { Dialog } from '@ark-ui/vue/dialog'
-import { reactive, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { snackbarElements } from '../composables/useSnackbar'
-import { readCollectionDefaults, saveCollectionDefaults } from '../models/collectionDefaults'
+import { snackbarElements, useSnackbar } from '../composables/useSnackbar'
+import {
+  readCollectionDefaults,
+  resetCollectionDefaults,
+  saveCollectionDefaults,
+} from '../models/collectionDefaults'
 import { useItemNameLanguage } from '../composables/useItemNameLanguage'
 import { useItemDescriptionLanguage } from '../composables/useItemDescriptionLanguage'
+import { useTagSettings } from '../composables/useTagSettings'
 import {
   musicFormats,
   bookFormats,
@@ -15,6 +20,9 @@ import {
   otherOption,
 } from '../models/collection'
 import SelectControl from './SelectControl.vue'
+import SettingsHelp from './SettingsHelp.vue'
+import SettingsResetDialog from './SettingsResetDialog.vue'
+import SettingsSection from './SettingsSection.vue'
 import '../style/collection-item-dialog.css'
 import '../style/app-settings.css'
 
@@ -30,9 +38,37 @@ const emit = defineEmits<{
   closed: []
 }>()
 const { t } = useI18n({ useScope: 'global' })
+const { show } = useSnackbar()
+const resetConfirmationOpen = ref(false)
+const settingsContent = ref<{ $el: HTMLElement } | null>(null)
 const defaults = reactive(readCollectionDefaults())
 const nameLanguage = useItemNameLanguage()
 const descriptionLanguage = useItemDescriptionLanguage()
+const { genreLimit, artistLimit } = useTagSettings()
+const genreCount = computed({
+  get: () => (typeof genreLimit.value === 'number' ? genreLimit.value : 3),
+  set: (value: number) => {
+    genreLimit.value = value
+  },
+})
+const genreMode = computed({
+  get: () => (genreLimit.value === 'all' ? 'all' : 'limited'),
+  set: (value: 'all' | 'limited') => {
+    genreLimit.value = value === 'all' ? 'all' : 3
+  },
+})
+const artistMode = computed({
+  get: () => (typeof artistLimit.value === 'number' ? 'limited' : artistLimit.value),
+  set: (value: 'limited' | 'all' | 'release') => {
+    artistLimit.value = value === 'limited' ? 3 : value
+  },
+})
+const artistCount = computed({
+  get: () => (typeof artistLimit.value === 'number' ? artistLimit.value : 3),
+  set: (value: number) => {
+    artistLimit.value = value
+  },
+})
 watch(open, (value) => {
   if (value) Object.assign(defaults, readCollectionDefaults())
 })
@@ -52,46 +88,141 @@ function updateRain(field: keyof typeof props.rainSettings, event: Event) {
     [field]: Number((event.target as HTMLInputElement).value),
   })
 }
+function resetSettings() {
+  Object.assign(defaults, resetCollectionDefaults())
+  nameLanguage.value = 'auto'
+  descriptionLanguage.value = 'auto'
+  genreLimit.value = 3
+  artistLimit.value = 'release'
+  matrixRain.value = true
+  emit('reset-rain')
+  show('appSettings.resetSuccess', 'success')
+}
 </script>
 <template>
-  <Dialog.Root v-model:open="open" :persistent-elements="snackbarElements()" lazy-mount>
+  <Dialog.Root
+    v-model:open="open"
+    :initial-focus-el="() => settingsContent?.$el ?? null"
+    :persistent-elements="snackbarElements()"
+    :close-on-interact-outside="!resetConfirmationOpen"
+    :close-on-escape="!resetConfirmationOpen"
+    lazy-mount
+  >
     <Teleport to="body">
       <Transition name="item-modal" @after-leave="emit('closed')">
         <div v-show="open" class="item-dialog-layer" :inert="!open" :aria-hidden="!open">
           <Dialog.Backdrop class="item-dialog-backdrop" :hidden="false" />
           <Dialog.Positioner class="item-dialog-positioner">
-            <Dialog.Content class="item-dialog app-settings-dialog" :hidden="false">
+            <Dialog.Content
+              ref="settingsContent"
+              class="item-dialog app-settings-dialog"
+              :hidden="false"
+            >
               <Dialog.Title class="item-dialog-title">{{ t('appSettings.title') }}</Dialog.Title>
               <Dialog.Description class="item-dialog-description">{{
                 t('appSettings.savedAutomatically')
               }}</Dialog.Description>
-              <section class="app-settings-section">
-                <h3>{{ t('appSettings.itemLanguages') }}</h3>
-                <label class="item-form-field">
-                  <span>{{ t('appSettings.nameLanguage') }}</span>
-                  <SelectControl>
-                    <select v-model="nameLanguage" name="ItemNameLanguage">
-                      <option value="auto">{{ t('appSettings.nameLanguageAuto') }}</option>
-                      <option value="fi">{{ t('appSettings.nameLanguageFinnish') }}</option>
-                      <option value="en">{{ t('appSettings.nameLanguageEnglish') }}</option>
-                    </select>
-                  </SelectControl>
-                </label>
-                <p class="app-settings-name-hint">{{ t('appSettings.nameLanguageHelp') }}</p>
-                <label class="item-form-field">
-                  <span>{{ t('appSettings.descriptionLanguage') }}</span>
-                  <SelectControl>
-                    <select v-model="descriptionLanguage" name="ItemDescriptionLanguage">
-                      <option value="auto">{{ t('appSettings.nameLanguageAuto') }}</option>
-                      <option value="fi">{{ t('appSettings.nameLanguageFinnish') }}</option>
-                      <option value="en">{{ t('appSettings.nameLanguageEnglish') }}</option>
-                    </select>
-                  </SelectControl>
-                </label>
-                <p class="app-settings-name-hint">{{ t('appSettings.descriptionLanguageHelp') }}</p>
-              </section>
-              <section class="app-settings-section">
-                <h3>{{ t('appSettings.additionDefaults') }}</h3>
+              <SettingsSection :title="t('appSettings.itemLanguages')">
+                <div class="item-form-fields app-settings-defaults">
+                  <label class="item-form-field">
+                    <span class="app-settings-label"
+                      >{{ t('appSettings.nameLanguage')
+                      }}<SettingsHelp :text="t('appSettings.nameLanguageHelp')"
+                    /></span>
+                    <SelectControl>
+                      <select v-model="nameLanguage" name="ItemNameLanguage">
+                        <option value="auto">{{ t('appSettings.nameLanguageAuto') }}</option>
+                        <option value="fi">{{ t('appSettings.nameLanguageFinnish') }}</option>
+                        <option value="en">{{ t('appSettings.nameLanguageEnglish') }}</option>
+                      </select>
+                    </SelectControl>
+                  </label>
+                  <label class="item-form-field">
+                    <span class="app-settings-label"
+                      >{{ t('appSettings.descriptionLanguage')
+                      }}<SettingsHelp :text="t('appSettings.descriptionLanguageHelp')"
+                    /></span>
+                    <SelectControl>
+                      <select v-model="descriptionLanguage" name="ItemDescriptionLanguage">
+                        <option value="auto">{{ t('appSettings.nameLanguageAuto') }}</option>
+                        <option value="fi">{{ t('appSettings.nameLanguageFinnish') }}</option>
+                        <option value="en">{{ t('appSettings.nameLanguageEnglish') }}</option>
+                      </select>
+                    </SelectControl>
+                  </label>
+                </div>
+              </SettingsSection>
+              <hr class="language-menu-separator" />
+              <SettingsSection :title="t('appSettings.tags')" :help="t('appSettings.tagsHelp')">
+                <div class="item-form-fields app-settings-defaults">
+                  <label class="item-form-field"
+                    ><span>{{ t('appSettings.genreTags') }}</span>
+                    <SelectControl>
+                      <select v-model="genreMode" name="GenreTagMode">
+                        <option value="all">{{ t('appSettings.allGenres') }}</option>
+                        <option value="limited">{{ t('appSettings.limitGenres') }}</option>
+                      </select>
+                    </SelectControl>
+                  </label>
+                  <label class="item-form-field"
+                    ><span>{{ t('appSettings.artistTags') }}</span
+                    ><SelectControl>
+                      <select v-model="artistMode" name="ArtistTagMode">
+                        <option value="release">{{ t('appSettings.allReleaseArtists') }}</option>
+                        <option value="all">{{ t('appSettings.allArtists') }}</option>
+                        <option value="limited">{{ t('appSettings.limitArtists') }}</option>
+                      </select>
+                    </SelectControl></label
+                  >
+                </div>
+                <div class="app-settings-defaults app-settings-counts">
+                  <Transition
+                    name="settings-count"
+                    @before-enter="(element) => element.removeAttribute('inert')"
+                    @before-leave="(element) => element.setAttribute('inert', '')"
+                  >
+                    <div v-if="genreMode === 'limited'" class="app-settings-count-field">
+                      <div class="app-settings-count-clip">
+                        <label class="item-form-field">
+                          <span>{{ t('appSettings.genreTagCount') }}</span>
+                          <input
+                            v-model.number="genreCount"
+                            type="number"
+                            name="GenreTagCount"
+                            min="0"
+                            step="1"
+                          />
+                        </label>
+                      </div>
+                    </div>
+                  </Transition>
+                  <Transition
+                    name="settings-count"
+                    @before-enter="(element) => element.removeAttribute('inert')"
+                    @before-leave="(element) => element.setAttribute('inert', '')"
+                  >
+                    <div
+                      v-if="artistMode === 'limited'"
+                      class="app-settings-count-field app-settings-artist-count"
+                    >
+                      <div class="app-settings-count-clip">
+                        <label class="item-form-field">
+                          <span>{{ t('appSettings.artistTagCount') }}</span>
+                          <input
+                            v-model.number="artistCount"
+                            type="number"
+                            name="ArtistTagCount"
+                            min="0"
+                            step="1"
+                          />
+                        </label>
+                      </div>
+                    </div>
+                  </Transition>
+                </div>
+              </SettingsSection>
+              <hr class="language-menu-separator" />
+              <SettingsSection :title="t('appSettings.additionDefaults')">
                 <div class="item-form-fields app-settings-defaults">
                   <label class="item-form-field"
                     ><span>{{ t('appSettings.defaultMediaFormat') }}</span>
@@ -174,10 +305,9 @@ function updateRain(field: keyof typeof props.rainSettings, event: Event) {
                     ></label
                   >
                 </div>
-              </section>
+              </SettingsSection>
               <hr class="language-menu-separator" />
-              <section v-if="theme === 'black'" class="app-settings-section">
-                <h3>{{ t('topBar.matrixRainSettings') }}</h3>
+              <SettingsSection v-if="theme === 'black'" :title="t('topBar.matrixRainSettings')">
                 <button
                   type="button"
                   class="matrix-rain-toggle app-settings-rain-toggle"
@@ -253,16 +383,17 @@ function updateRain(field: keyof typeof props.rainSettings, event: Event) {
                             @input="updateRain('characterSpeed', $event)"
                           />
                         </label>
-                        <button type="button" class="matrix-rain-reset" @click="emit('reset-rain')">
-                          {{ t('topBar.matrixRainReset') }}
-                        </button>
                       </fieldset>
                     </div>
                   </div>
                 </Transition>
-              </section>
+              </SettingsSection>
               <p v-else class="app-settings-rain-hint">{{ t('appSettings.rainHint') }}</p>
               <div class="item-dialog-actions">
+                <SettingsResetDialog
+                  @confirm="resetSettings"
+                  @open-change="resetConfirmationOpen = $event"
+                />
                 <Dialog.CloseTrigger type="button" class="item-dialog-cancel">{{
                   t('appSettings.close')
                 }}</Dialog.CloseTrigger>

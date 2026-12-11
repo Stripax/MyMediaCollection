@@ -111,11 +111,13 @@ public sealed class DiscogsClient(HttpClient http, IConfiguration configuration,
         var description = search ? formats : Array(item, "formats").Select(format =>
             string.Join(", ", new[] { Text(format, "qty"), Text(format, "name"), Text(format, "text") }.Concat(Strings(format, "descriptions")).Where(value => value.Length > 0))).ToArray();
         var image = search ? Text(item, "cover_image") : Array(item, "images").OrderByDescending(image => Text(image, "type") == "primary").Select(image => Text(image, "uri")).FirstOrDefault();
+        var artists = search ? null : ReadArtists(item);
+        var searchArtist = split >= 0 ? title[..split] : "";
         return new MusicMetadata
         {
             DiscogsId = Number(item, "id"), Title = split >= 0 ? title[(split + 3)..] : title,
-            Artist = search ? split >= 0 ? title[..split] : "" : string.Join(" ", Array(item, "artists").Select(artist =>
-                string.Join(" ", new[] { Text(artist, "anv") is { Length: > 0 } anv ? anv : Text(artist, "name"), Text(artist, "join") }.Where(value => value.Length > 0)))).Trim(),
+            Artists = artists,
+            Artist = search ? IsVarious(searchArtist) ? "VA" : searchArtist : FormatArtists(artists!),
             YearPublished = Number(item, "year") is > 0 and var year ? year : null,
             Country = Text(item, "country"),
             Label = string.Join(" / ", search ? Strings(item, "label") : Array(item, "labels").Select(label => Text(label, "name"))),
@@ -138,6 +140,17 @@ public sealed class DiscogsClient(HttpClient http, IConfiguration configuration,
         return SourceRating.Create("Discogs", 5, score, votes);
     }
 
+    private static bool IsVarious(string name) => name.Equals("Various", StringComparison.OrdinalIgnoreCase) || name.Equals("Various Artists", StringComparison.OrdinalIgnoreCase) || name.Equals("VA", StringComparison.OrdinalIgnoreCase);
+    private static MusicArtist[] ReadArtists(JsonElement item) => Array(item, "artists")
+        .Where(artist => !string.IsNullOrWhiteSpace(Text(artist, "name")))
+        .Take(100).Select(artist => new MusicArtist
+        {
+            DiscogsId = Number(artist, "id") is > 0 and var id ? id : null,
+            Name = Text(artist, "name"), NameVariation = Text(artist, "anv"), Join = Text(artist, "join")
+        }).ToArray();
+    private static string FormatArtists(IReadOnlyList<MusicArtist> artists) => artists.Any(artist => artist.DiscogsId == 194 || IsVarious(artist.Name))
+        ? "VA" : string.Join(" ", artists.Select(artist => string.Join(" ", new[] { string.IsNullOrWhiteSpace(artist.NameVariation) ? artist.Name : artist.NameVariation, artist.Join }.Where(value => value.Length > 0)))).Trim();
+
     private static IEnumerable<MusicTrack> Tracks(IEnumerable<JsonElement> tracks, int depth = 0)
     {
         if (depth > 10) yield break;
@@ -146,7 +159,7 @@ public sealed class DiscogsClient(HttpClient http, IConfiguration configuration,
             if (!string.IsNullOrWhiteSpace(Text(track, "title"))) yield return new MusicTrack
             {
                 Position = Text(track, "position"), Title = Text(track, "title"), Duration = Text(track, "duration"),
-                Type = Text(track, "type_"), Artist = string.Join(", ", Array(track, "artists").Select(artist => Text(artist, "name")))
+                Type = Text(track, "type_"), Artists = ReadArtists(track), Artist = FormatArtists(ReadArtists(track))
             };
             foreach (var child in Tracks(Array(track, "sub_tracks"), depth + 1)) yield return child;
         }

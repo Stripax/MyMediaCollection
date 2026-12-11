@@ -89,3 +89,8 @@ export function saveCollectionDefaults(settings: CollectionDefaults) {
     }
   }
 }
+export function resetCollectionDefaults(): CollectionDefaults {
+  const defaults = { ...original }
+  saveCollectionDefaults(defaults)
+  return defaults
+}

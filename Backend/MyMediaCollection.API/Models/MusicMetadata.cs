@@ -2,8 +2,17 @@ using System.ComponentModel.DataAnnotations;
 
 namespace MyMediaCollection.API.Models;
 
+public sealed record MusicArtist
+{
+    [Range(1, int.MaxValue)] public int? DiscogsId { get; init; }
+    [Required, StringLength(500)] public string Name { get; init; } = "";
+    [StringLength(500)] public string NameVariation { get; init; } = "";
+    [StringLength(50)] public string Join { get; init; } = "";
+}
+
 public sealed record MusicTrack
 {
+    [MaxLength(100)] public IReadOnlyList<MusicArtist>? Artists { get; init; }
     [StringLength(30)] public string Position { get; init; } = "";
     [Required, StringLength(500)] public string Title { get; init; } = "";
     [StringLength(30)] public string Duration { get; init; } = "";
@@ -13,6 +22,8 @@ public sealed record MusicTrack
 
 public sealed record MusicMetadata
 {
+    // Null marks legacy metadata whose structured artist credits have not been fetched yet.
+    [MaxLength(100)] public IReadOnlyList<MusicArtist>? Artists { get; init; }
     public SourceRating? Ratings { get; init; }
     [Range(1, int.MaxValue)] public int? DiscogsId { get; init; }
     [StringLength(500)] public string Artist { get; init; } = "";

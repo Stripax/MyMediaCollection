@@ -1,4 +1,5 @@
 import type { CollectionItem } from './collection'
+import { bookGenreNames } from './books'
 
 export interface CatalogTerm {
   id: number
@@ -36,7 +37,7 @@ export function itemClassificationTerms(
   locale: string,
 ) {
   if (item.mediaType === 6 && kind === 'genres')
-    return (item.book?.genres ?? []).map((name, index) => ({
+    return bookGenreNames(item.book?.genres).map((name, index) => ({
       id: index + 1,
       name,
       source: 'Google Books',

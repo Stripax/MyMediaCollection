@@ -2,7 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, useId } from 'vue'
 import { Dialog } from '@ark-ui/vue/dialog'
 import { useI18n } from 'vue-i18n'
-import { bookImage, bookUrl, type BookMetadata } from '../models/books'
+import { bookImage, bookTitle, bookUrl, type BookMetadata } from '../models/books'
 import { bookFormats, type CollectionItem } from '../models/collection'
 import { catalogPresence } from '../models/catalogPresence'
 import { wishlistErrorKey, type WishlistEntry } from '../models/wishlist'
@@ -179,7 +179,7 @@ async function select(book: BookMetadata) {
     selected.value = await response.json()
     manualGroups.value = []
     seriesNumber.value = null
-    name.value = selected.value!.title
+    name.value = bookTitle(selected.value!)
   } catch {
     if (current === revision && !request?.signal.aborted) fail('books.error')
   } finally {

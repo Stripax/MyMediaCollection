@@ -22,6 +22,14 @@
   display: block;
   opacity: 0.8;
 }
+.music-credit-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
 .music-artist-badge {
   --filter-tag-color: var(--accent);
   flex-shrink: 0;
