@@ -70,6 +70,10 @@ or storage quotas can prevent persistence; failed writes are reported as errors.
    starts the workflow; it can also be run manually with `public` selected.
 
 The workflow tests and builds `Client` and publishes **only `Client/dist`**.
+Build/upload and deployment run in separate jobs, with `deploy` depending on
+`build`, to avoid the Pages artifact discovery race. Artifact names include the
+run ID and attempt number; retrying only the failed deploy job reuses the
+successful build's artifact, while a full re-run gets a fresh name.
 It refuses to deploy from other branches, including manually triggered runs.
 No database, backend files, local environment files or API credentials are
 included in the artifact. The configured base path is `/MyMediaCollection/`;
